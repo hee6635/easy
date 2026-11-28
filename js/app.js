@@ -51,12 +51,81 @@
     }
   }
 
-  // ---------- 설정 확인 ----------
-  const cfg = window.DRAWER_CONFIG || {};
-  if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes('YOUR-PROJECT') || !window.supabase) {
-    $('setup').hidden = false; setStatus('off', '설정 필요'); bindDev(); return;
+  // ---------- 연결 (로그인 없음 · 연결 코드 방식) ----------
+  // 폰마다 익명 로그인 → 연결 코드로 같은 서랍에 들어감. 코드는 이 폰에 저장해 두고, 켤 때마다 다시 들어감(로그인 정보가 사라져도 복구).
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} },
+  };
+  const fileCfg = window.DRAWER_CONFIG || {};
+  const hasFileCfg = !!(fileCfg.SUPABASE_URL && !fileCfg.SUPABASE_URL.includes('YOUR-PROJECT'));
+  function getCfg() {
+    if (hasFileCfg) return { u: fileCfg.SUPABASE_URL, k: fileCfg.SUPABASE_ANON_KEY };
+    try { return JSON.parse(ls.get('drawer.cfg') || 'null'); } catch (_) { return null; }
   }
-  const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  const b64e = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b64d = (s) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+  // 연결 링크(…#join=…) 또는 코드(32자리)를 읽음
+  function parseJoin(text) {
+    text = (text || '').trim();
+    const m = /#join=([\w-]+)/.exec(text) || (/^[\w-]{40,}$/.test(text) ? [0, text] : null);
+    if (m) { try { const o = JSON.parse(b64d(m[1])); if (o && o.c) return o; } catch (_) {} }
+    const c = text.replace(/[^0-9a-f]/gi, '').toLowerCase();
+    return c.length === 32 ? { c } : null;
+  }
+  function joinLink() {
+    const c = getCfg();
+    return location.origin + location.pathname + '#join=' + b64e(JSON.stringify({ u: c.u, k: c.k, c: ls.get('drawer.code') }));
+  }
+
+  let sb = null, drawer = null;
+  function client() {
+    const c = getCfg();
+    if (!c || !window.supabase) throw new Error('no config');
+    if (!sb || sb._u !== c.u) { sb = supabase.createClient(c.u, c.k); sb._u = c.u; }
+    return sb;
+  }
+  function errMsg(e) {
+    const m = (e && (e.message || e.error_description)) || '';
+    if (/no config/.test(m)) return 'Supabase 주소와 키를 넣어주세요';
+    if (/anonymous/i.test(m)) return 'Supabase에서 익명 로그인을 켜주세요';
+    if (/bad code/i.test(m)) return '연결 코드가 맞지 않아요';
+    if (/function|relation|schema|does not exist/i.test(m)) return 'setup.sql을 먼저 실행해 주세요';
+    if (/fetch|network|Failed/i.test(m)) return '인터넷이나 Supabase 주소를 확인해 주세요';
+    return '연결하지 못했어요';
+  }
+  async function connect(mode, code) {
+    client();
+    const s = await sb.auth.getSession();
+    if (!s.data.session) { const r = await sb.auth.signInAnonymously(); if (r.error) throw r.error; }
+    if (mode === 'create') {
+      const r = await sb.rpc('create_drawer'); if (r.error) throw r.error;
+      ls.set('drawer.code', r.data.code); drawer = r.data.drawer;
+    } else {
+      const r = await sb.rpc('join_drawer', { code }); if (r.error) throw r.error;
+      ls.set('drawer.code', code); drawer = r.data;
+    }
+  }
+  async function tryConnect(mode, code, btn) {
+    if (btn) btn.disabled = true;
+    setStatus('', '연결 중');
+    try { await connect(mode, code); enter(); }
+    catch (e) { setStatus('off', '연결 안 됨'); toast(errMsg(e), 'alert'); if (!drawer) showStart(); }
+    if (btn) btn.disabled = false;
+  }
+
+  function showView(el) { el.hidden = false; M.anim(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 360 }); }
+  function showStart() {
+    if (!$('start').hidden) return;
+    $('main').hidden = true; showView($('start'));
+    if (getCfg()) setStatus('', '연결 전'); else setStatus('off', '설정 필요');
+  }
+  function enter() {
+    me = { id: drawer };
+    $('start').hidden = true;
+    if ($('main').hidden) showView($('main'));
+    setStatus('', '불러오는 중'); load(); subscribe();
+  }
 
   // ---------- 데이터 ----------
   let loading = null;
@@ -66,7 +135,7 @@
     try {
       do {
         loading.again = false;
-        const { data, error } = await sb.from('items').select('*').order('created_at', { ascending: false }).limit(300);
+        const { data, error } = await sb.from('items').select('*').eq('drawer_id', drawer).order('created_at', { ascending: false }).limit(300);
         if (error) { setStatus('off', '불러오기 실패'); break; }
         items = data;
         await loadThumbs();
@@ -84,7 +153,7 @@
   function subscribe() {
     if (channel) sb.removeChannel(channel);
     channel = sb.channel('items-' + me.id)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: 'user_id=eq.' + me.id }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: 'drawer_id=eq.' + drawer }, () => load())
       .subscribe((s) => { if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT') setStatus('off', '다시 연결 중'); });
   }
   // 폰은 앱을 내렸다 올리면 연결이 끊겨 있을 수 있어서, 돌아올 때 새로 불러옴
@@ -168,7 +237,7 @@
       }
     }
     const del = h('button', 'circle ghost', icon('trash')); del.type = 'button'; del.setAttribute('aria-label', '삭제');
-    del.onclick = () => confirmDelete(del, it);
+    del.onclick = () => confirmPop(del, '삭제할까요?', '삭제', () => removeItem(it));
     actions.append(del);
     el.append(actions);
     return el;
@@ -199,19 +268,21 @@
 
   // ---------- 떠 있는 창 ----------
   // 삭제 확인: 누른 자리에서 커져 나오고, 닫으면 그 자리로 쏙
-  function confirmDelete(anchor, it) {
+  // 확인 창: 누른 자리에서 커져 나오고, 닫으면 그 자리로 쏙
+  function confirmPop(anchor, question, okLabel, onOk) {
     const r = anchor.getBoundingClientRect();
     const back = h('div', 'backdrop');
     const pop = h('div', 'pop');
-    const title = h('div', 'pop-title'); title.textContent = '삭제할까요?';
+    const title = h('div', 'pop-title'); title.textContent = question;
     const row = h('div', 'actions');
     const no = h('button', 'pill', '취소'); no.type = 'button';
-    const yes = h('button', 'pill danger', '삭제'); yes.type = 'button';
+    const yes = h('button', 'pill danger'); yes.type = 'button'; yes.textContent = okLabel;
     row.append(no, yes); pop.append(title, row);
-    const below = innerHeight - r.bottom > 150;
-    pop.style.right = Math.max(12, innerWidth - r.right) + 'px';
+    const below = innerHeight - r.bottom > 170;
+    const fromLeft = r.right < 260;
+    if (fromLeft) pop.style.left = Math.max(12, r.left) + 'px'; else pop.style.right = Math.max(12, innerWidth - r.right) + 'px';
     if (below) pop.style.top = (r.bottom + 6) + 'px'; else pop.style.bottom = (innerHeight - r.top + 6) + 'px';
-    pop.style.transformOrigin = 'right ' + (below ? 'top' : 'bottom');
+    pop.style.transformOrigin = (fromLeft ? 'left ' : 'right ') + (below ? 'top' : 'bottom');
     document.body.append(back, pop);
     const shut = [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.4)' }];
     M.anim(pop, shut.slice().reverse(), { duration: 300 });
@@ -219,7 +290,7 @@
     const close = () => { if (closed) return; closed = true; back.remove(); M.done(M.anim(pop, shut, { duration: 220 })).then(() => pop.remove()); };
     M.pushLayer(close);
     back.onclick = no.onclick = () => M.closeTop();
-    yes.onclick = () => { M.closeTop(); removeItem(it); };
+    yes.onclick = () => { M.closeTop(); onOk(); };
   }
 
   // 사진 크게 보기: 작은 사진 자리에서 커져 나오고, 닫으면 그 자리로
@@ -301,7 +372,7 @@
     const v = input.value;
     if (!v.trim()) { M.anim(btn, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 260 }); return; }
     btn.disabled = true;
-    const { data, error } = await sb.from('items').insert({ kind: 'text', text: v, device: myId }).select().single();
+    const { data, error } = await sb.from('items').insert({ drawer_id: drawer, kind: 'text', text: v, device: myId }).select().single();
     btn.disabled = false;
     if (error) { toast('못 보냈어요. 다시 눌러주세요', 'alert'); return; }
     M.pop(btn);
@@ -321,7 +392,7 @@
 
   // 새 파일이 들어갈 자리가 없으면 가장 오래된 파일부터 지움
   async function makeRoom(need) {
-    const { data, error } = await sb.from('items').select('id,path,parts,size').eq('kind', 'file').order('created_at', { ascending: true });
+    const { data, error } = await sb.from('items').select('id,path,parts,size').eq('drawer_id', drawer).eq('kind', 'file').order('created_at', { ascending: true });
     if (error) throw error;
     let total = data.reduce((s, r) => s + (r.size || 0), 0), removed = 0;
     for (const r of data) {
@@ -361,7 +432,7 @@
       try { cleaned += await makeRoom(file.size); }
       catch (e) { ui.fail(); toast('저장 공간을 정리하지 못했어요', 'alert'); return; }
       const e2 = ext(file.name);
-      const path = me.id + '/' + uid() + (e2 ? '.' + e2 : ''); // 한글 파일명은 경로에서 거부돼서 영문 경로 + 원래 이름은 표에
+      const path = drawer + '/' + uid() + (e2 ? '.' + e2 : ''); // 한글 파일명은 경로에서 거부돼서 영문 경로 + 원래 이름은 표에
       const mime = file.type || 'application/octet-stream';
       const parts = Math.max(1, Math.ceil(file.size / CHUNK));
       const paths = partPaths({ path, parts });
@@ -375,7 +446,7 @@
         doneP.push(paths[i]);
       }
       if (!failed) {
-        const { data, error } = await sb.from('items').insert({ kind: 'file', name: file.name || '파일', size: file.size, mime, path, parts, device: myId }).select().single();
+        const { data, error } = await sb.from('items').insert({ drawer_id: drawer, kind: 'file', name: file.name || '파일', size: file.size, mime, path, parts, device: myId }).select().single();
         if (error) failed = true;
         else {
           ui.end();
@@ -427,26 +498,71 @@
     if (error) { toast('삭제하지 못했어요', 'alert'); load(); }
   }
 
-  // ---------- 로그인 ----------
-  $('login').onsubmit = async (e) => {
+  // ---------- 처음 화면 · 연결 관리 ----------
+  $('joinForm').onsubmit = (e) => {
     e.preventDefault();
-    const btn = $('loginBtn'); btn.disabled = true;
-    const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
-    btn.disabled = false;
-    if (error) { toast('이메일이나 비밀번호를 확인해 주세요', 'alert'); M.anim($('login'), [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 280 }); }
+    const o = parseJoin($('joinInput').value);
+    if (!o) { toast('연결 링크나 코드를 확인해 주세요', 'alert'); M.anim($('joinForm'), [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 280 }); return; }
+    if (o.u && !hasFileCfg) ls.set('drawer.cfg', JSON.stringify({ u: o.u, k: o.k }));
+    tryConnect('join', o.c, $('joinBtn'));
   };
-  $('logout').onclick = () => sb.auth.signOut();
+  $('newBtn').onclick = () => {
+    if (getCfg()) { tryConnect('create', null, $('newBtn')); return; }
+    const card = $('newCard'), form = $('newForm');
+    M.morphHeight(card, () => { form.hidden = !form.hidden; $('newBtn').classList.toggle('open', !form.hidden); });
+  };
+  $('createBtn').onclick = () => {
+    const u = $('cfgUrl').value.trim().replace(/\/+$/, ''), k = $('cfgKey').value.trim();
+    if (!/^https:\/\/.+/.test(u) || k.length < 20) { toast('주소와 키를 확인해 주세요', 'alert'); return; }
+    ls.set('drawer.cfg', JSON.stringify({ u, k })); sb = null;
+    tryConnect('create', null, $('createBtn'));
+  };
 
-  function show(el) { el.hidden = false; M.anim(el, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 360 }); }
-  sb.auth.onAuthStateChange((_ev, session) => {
-    const user = session ? session.user : null;
-    if (user && (!me || me.id !== user.id)) {
-      me = user; $('login').hidden = true; show($('main'));
-      setStatus('', '불러오는 중'); load(); subscribe();
-    } else if (!user) {
-      me = null; items = []; seen = null; cards.clear(); $('list').textContent = ''; $('list')._ready = false;
-      if (channel) { sb.removeChannel(channel); channel = null; }
-      $('main').hidden = true; show($('login')); setStatus('', '로그인 필요');
-    }
+  // 다른 폰 연결: 아래에서 올라오는 창 (QR + 링크 복사)
+  $('shareBtn').onclick = () => {
+    devlog.watch(3000); M.hold(1200);
+    const link = joinLink();
+    const back = h('div', 'backdrop dim');
+    const sheet = h('div', 'sheet');
+    const title = h('div', 'sheet-title'); title.textContent = '다른 폰 연결';
+    const qr = h('div', 'qr');
+    try { const q = qrcode(0, 'M'); q.addData(link); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (_) { qr.hidden = true; }
+    const row = h('div', 'actions');
+    const cp = h('button', 'pill primary grow', '<span class="swap"><span class="a">' + icon('link') + '링크 복사</span><span class="b">' + icon('check') + '복사됨</span></span>'); cp.type = 'button';
+    const x = h('button', 'circle', icon('x')); x.type = 'button'; x.setAttribute('aria-label', '닫기');
+    row.append(cp, x); sheet.append(title, qr, row);
+    document.body.append(back, sheet);
+    M.anim(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 380 });
+    M.anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+    let closed = false;
+    const close = () => {
+      if (closed) return; closed = true;
+      M.done(M.anim(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 260 })).then(() => back.remove());
+      M.done(M.anim(sheet, [{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: 300 })).then(() => sheet.remove());
+    };
+    M.pushLayer(close);
+    back.onclick = x.onclick = () => M.closeTop();
+    cp.onclick = async () => { if (await copyText(link)) { cp.classList.add('done'); M.pop(cp); clearTimeout(cp._t); cp._t = setTimeout(() => cp.classList.remove('done'), 1500); } };
+  };
+
+  $('leaveBtn').onclick = () => confirmPop($('leaveBtn').querySelector('.tile'), '이 폰 연결을 끊을까요?', '끊기', async () => {
+    ls.set('drawer.code', null);
+    if (channel) { sb.removeChannel(channel); channel = null; }
+    try { await sb.auth.signOut(); } catch (_) {}
+    me = null; drawer = null; items = []; seen = null; cards.clear(); $('list').textContent = ''; $('list')._ready = false;
+    showStart();
   });
+
+  // ---------- 시작 ----------
+  (function boot() {
+    const m = /#join=([\w-]+)/.exec(location.hash);
+    if (m) {
+      history.replaceState(null, '', location.pathname + location.search); // 코드가 주소창 기록에 남지 않게
+      const o = parseJoin('#join=' + m[1]);
+      if (o) { if (o.u && !hasFileCfg) ls.set('drawer.cfg', JSON.stringify({ u: o.u, k: o.k })); tryConnect('join', o.c); return; }
+    }
+    const code = ls.get('drawer.code');
+    if (code && getCfg()) { tryConnect('join', code); return; }
+    showStart();
+  })();
 })();

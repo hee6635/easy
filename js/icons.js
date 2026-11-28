@@ -18,7 +18,8 @@
     out: '<path d="M14 4.5h4.5v15H14M10 8l-4 4 4 4M6 12h9"/>',
     alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 15.8v.2"/>',
     inbox: '<path d="M4 13.5 6.5 5.5h11l2.5 8v5H4z"/><path d="M4 13.5h4.5l1 2h5l1-2H20"/>',
-    bug: '<rect x="7" y="8" width="10" height="11" rx="5"/><path d="M12 12v7M4 13h3M17 13h3M5 8l2.5 1.5M19 8l-2.5 1.5M9.5 6.5 9 4.5M14.5 6.5 15 4.5"/>',
+    link: '<path d="M10.5 13.5a4 4 0 0 0 5.66 0l2.84-2.84a4 4 0 0 0-5.66-5.66l-1.2 1.2"/><path d="M13.5 10.5a4 4 0 0 0-5.66 0L5 13.34A4 4 0 0 0 10.66 19l1.2-1.2"/>',
+    bug:'<rect x="7" y="8" width="10" height="11" rx="5"/><path d="M12 12v7M4 13h3M17 13h3M5 8l2.5 1.5M19 8l-2.5 1.5M9.5 6.5 9 4.5M14.5 6.5 15 4.5"/>',
   };
   window.icon = (n) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[n] || '') + '</svg>';
   document.querySelectorAll('[data-icon]').forEach((e) => e.insertAdjacentHTML('afterbegin', window.icon(e.dataset.icon)));
