@@ -38,6 +38,8 @@
         <div class="field"><input id="cfgKey" placeholder=" " autocomplete="off" autocapitalize="off" spellcheck="false"><label for="cfgKey">anon 키</label></div>
         <button class="pill primary" id="createBtn" type="button">만들기</button>
       </div>
+      <button class="row" id="acctRowStart" type="button"><span class="tile" data-icon="user"></span><span class="row-label">로그인</span><span class="chev" data-icon="chev"></span></button>
+      <div id="acctStart" class="composer new-form" hidden></div>
     </section>
   </div>
 
@@ -64,6 +66,8 @@
     <section class="card rows">
       <div class="row"><span class="tile" data-icon="cloud"></span><span class="row-label">저장 공간</span><span class="row-value" id="usageText">0 MB</span></div>
       <div class="bar"><i id="usageBar"></i></div>
+      <button class="row" id="acctRow" type="button"><span class="tile" data-icon="user"></span><span class="row-label">계정</span><span class="row-value" id="acctValue">로그인 안 함</span><span class="chev" data-icon="chev"></span></button>
+      <div id="acctMain" class="composer new-form" hidden></div>
       <button class="row" id="shareBtn" type="button"><span class="tile blue" data-icon="link"></span><span class="row-label">다른 폰 연결</span></button>
       <button class="row" id="leaveBtn" type="button"><span class="tile" data-icon="out"></span><span class="row-label">이 폰 연결 끊기</span></button>
     </section>

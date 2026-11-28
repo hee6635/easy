@@ -6,7 +6,8 @@ create extension if not exists pgcrypto with schema extensions;
 -- 1) 서랍 · 서랍에 연결된 폰
 create table if not exists public.drawers (
   id         uuid primary key default gen_random_uuid(),
-  code_hash  text not null unique,          -- 연결 코드는 그대로 저장하지 않고 해시만
+  code_hash  text not null unique,          -- 코드로 찾기
+  code       text,                          -- 서랍 멤버만 함수로 받음 (계정 로그인한 새 폰이 QR을 다시 만들 수 있게)
   created_at timestamptz not null default now()
 );
 create table if not exists public.members (
@@ -15,6 +16,7 @@ create table if not exists public.members (
   joined_at  timestamptz not null default now(),
   primary key (drawer_id, user_id)
 );
+alter table public.drawers add column if not exists code text;
 alter table public.drawers enable row level security;   -- 정책 없음 = 직접 못 읽음 (함수로만)
 alter table public.members enable row level security;
 drop policy if exists "see own membership" on public.members;
@@ -57,7 +59,7 @@ declare c text; d uuid;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   c := encode(gen_random_bytes(16), 'hex');
-  insert into drawers (code_hash) values (encode(digest(c, 'sha256'), 'hex')) returning id into d;
+  insert into drawers (code_hash, code) values (encode(digest(c, 'sha256'), 'hex'), c) returning id into d;
   delete from members where user_id = auth.uid();
   insert into members (drawer_id, user_id) values (d, auth.uid());
   return json_build_object('drawer', d, 'code', c);
@@ -68,17 +70,36 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare d uuid;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
-  select id into d from drawers where code_hash = encode(digest(lower(trim(code)), 'sha256'), 'hex');
+  select id into d from drawers where code_hash = encode(digest(lower(trim(join_drawer.code)), 'sha256'), 'hex');
   if d is null then raise exception 'bad code'; end if;
+  update drawers set code = lower(trim(join_drawer.code)) where id = d and drawers.code is null;
   delete from members where user_id = auth.uid() and drawer_id <> d;
   insert into members (drawer_id, user_id) values (d, auth.uid()) on conflict do nothing;
   return d;
 end $$;
 
+-- 계정으로 로그인한 폰: 그 계정의 서랍 찾기
+create or replace function public.my_drawer() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('drawer', m.drawer_id, 'code', d.code)
+  from members m join drawers d on d.id = m.drawer_id
+  where m.user_id = auth.uid()
+  order by m.joined_at desc limit 1
+$$;
+
+revoke all on function public.my_drawer() from public, anon;
+grant execute on function public.my_drawer() to authenticated;
 revoke all on function public.create_drawer() from public, anon;
 revoke all on function public.join_drawer(text) from public, anon;
 grant execute on function public.create_drawer() to authenticated;
 grant execute on function public.join_drawer(text) to authenticated;
+
+-- 새 프로젝트는 "새 표에 API 권한 자동 주기"가 꺼져 있어서 직접 줌 (어떤 줄을 볼 수 있는지는 위 보안 규칙이 정함)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.items to authenticated;
+grant select on public.members to authenticated;
+revoke all on public.drawers from anon, authenticated;
+revoke all on public.items, public.members from anon;
 
 -- 4) 실시간 동기화 켜기
 do $$ begin

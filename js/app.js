@@ -124,7 +124,7 @@
     me = { id: drawer };
     $('start').hidden = true;
     if ($('main').hidden) showView($('main'));
-    setStatus('', '불러오는 중'); load(); subscribe();
+    setStatus('', '불러오는 중'); load(); subscribe(); refreshAcct();
   }
 
   // ---------- 데이터 ----------
@@ -549,9 +549,113 @@
     ls.set('drawer.code', null);
     if (channel) { sb.removeChannel(channel); channel = null; }
     try { await sb.auth.signOut(); } catch (_) {}
-    me = null; drawer = null; items = []; seen = null; cards.clear(); $('list').textContent = ''; $('list')._ready = false;
+    drawer = null; resetList(); closeAcct();
     showStart();
   });
+
+  // ---------- 계정 (선택) ----------
+  // 로그인하면 폰을 바꾸거나 앱 정보가 지워져도 계정으로 내 서랍을 되찾음. 코드(QR) 연결은 그대로.
+  const isAnon = (u) => !u || u.is_anonymous || !u.email;
+  async function sessionUser() { try { client(); return (await sb.auth.getSession()).data.session?.user || null; } catch (_) { return null; } }
+  function authMsg(e) {
+    const m = (e && e.message) || '';
+    if (/not confirmed/i.test(m)) return '메일함에서 확인을 먼저 눌러주세요';
+    if (/invalid login/i.test(m)) return '이메일이나 비밀번호가 맞지 않아요';
+    if (/already registered|already exists/i.test(m)) return '이미 있는 계정이에요. 로그인을 눌러주세요';
+    if (/at least|password.*(short|weak)|weak password/i.test(m)) return '비밀번호는 6자 넘게 해주세요';
+    if (/rate limit|too many/i.test(m)) return '메일을 너무 자주 보냈어요. 잠시 뒤에 해주세요';
+    if (/valid email|invalid.*email/i.test(m)) return '이메일 주소를 확인해 주세요';
+    if (/signups not allowed|signup.*disabled/i.test(m)) return 'Supabase에서 가입이 꺼져 있어요';
+    return errMsg(e);
+  }
+  // 로그인 뒤: 계정에 서랍이 있으면 그 서랍으로, 없으면 이 폰 서랍을 계정에 붙이고, 그것도 없으면 새로 만듦
+  async function afterLogin() {
+    const m = await sb.rpc('my_drawer'); if (m.error) throw m.error;
+    if (m.data && m.data.drawer) {
+      drawer = m.data.drawer; if (m.data.code) ls.set('drawer.code', m.data.code);
+    } else if (ls.get('drawer.code')) {
+      const j = await sb.rpc('join_drawer', { code: ls.get('drawer.code') }); if (j.error) throw j.error; drawer = j.data;
+    } else {
+      const c = await sb.rpc('create_drawer'); if (c.error) throw c.error; drawer = c.data.drawer; ls.set('drawer.code', c.data.code);
+    }
+  }
+  function resetList() { me = null; items = []; seen = null; cards.clear(); $('list').textContent = ''; $('list')._ready = false; if (channel && sb) { sb.removeChannel(channel); channel = null; } }
+
+  function field(id, type, label, ac) {
+    const f = h('div', 'field');
+    const i = h('input'); i.id = id; i.type = type; i.placeholder = ' '; i.autocomplete = ac; i.setAttribute('autocapitalize', 'off'); i.spellcheck = false;
+    const l = h('label'); l.htmlFor = id; l.textContent = label;
+    f.append(i, l); return { f, i };
+  }
+  function buildAcct(box, user) {
+    box.textContent = '';
+    if (!isAnon(user)) {
+      const out = h('button', 'pill', icon('out') + '로그아웃'); out.type = 'button';
+      out.onclick = () => confirmPop(out, '로그아웃할까요?', '로그아웃', async () => {
+        try { await sb.auth.signOut(); } catch (_) {}
+        ls.set('drawer.code', null); drawer = null; resetList(); closeAcct(); showStart();
+      });
+      box.append(out); return;
+    }
+    const e = field(box.id + 'Email', 'email', '이메일', 'username');
+    const p = field(box.id + 'Pw', 'password', '비밀번호', 'current-password');
+    const row = h('div', 'actions');
+    const join = h('button', 'pill', '계정 만들기'); join.type = 'button';
+    const login = h('button', 'pill primary grow', '로그인'); login.type = 'button';
+    row.append(join, login);
+    box.append(e.f, p.f, row);
+    const read = () => {
+      const email = e.i.value.trim(), pw = p.i.value;
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('이메일 주소를 확인해 주세요', 'alert'); return null; }
+      if (pw.length < 6) { toast('비밀번호는 6자 넘게 해주세요', 'alert'); return null; }
+      return { email, pw };
+    };
+    login.onclick = async () => {
+      const v = read(); if (!v) return;
+      login.disabled = join.disabled = true;
+      try {
+        client();
+        const r = await sb.auth.signInWithPassword({ email: v.email, password: v.pw }); if (r.error) throw r.error;
+        const before = drawer;
+        await afterLogin();
+        toast('로그인했어요', 'check');
+        closeAcct();
+        if (before !== drawer) resetList();
+        enter(); refreshAcct();
+      } catch (err) { toast(authMsg(err), 'alert'); }
+      login.disabled = join.disabled = false;
+    };
+    join.onclick = async () => {
+      const v = read(); if (!v) return;
+      login.disabled = join.disabled = true;
+      try {
+        client();
+        const r = await sb.auth.signUp({ email: v.email, password: v.pw, options: { emailRedirectTo: location.origin + location.pathname } });
+        if (r.error) throw r.error;
+        if (r.data.user && r.data.user.identities && r.data.user.identities.length === 0) toast('이미 있는 계정이에요. 로그인을 눌러주세요', 'alert');
+        else if (r.data.session) { const before = drawer; await afterLogin(); toast('계정을 만들었어요', 'check'); closeAcct(); if (before !== drawer) resetList(); enter(); refreshAcct(); }
+        else toast('메일함에서 확인을 누른 뒤 로그인하세요', 'check');
+      } catch (err) { toast(authMsg(err), 'alert'); }
+      login.disabled = join.disabled = false;
+    };
+  }
+  function toggleAcct(row, box) {
+    const card = row.closest('.card');
+    M.morphHeight(card, () => { box.hidden = !box.hidden; row.classList.toggle('open', !box.hidden); });
+    if (!box.hidden) { const i = box.querySelector('input'); if (i) i.focus({ preventScroll: true }); }
+  }
+  function closeAcct() {
+    [['acctRowStart', 'acctStart'], ['acctRow', 'acctMain']].forEach(([r, b]) => { $(b).hidden = true; $(r).classList.remove('open'); });
+  }
+  async function refreshAcct() {
+    const u = await sessionUser();
+    const v = $('acctValue');
+    v.textContent = isAnon(u) ? '로그인 안 함' : u.email;
+    v.classList.toggle('muted', isAnon(u));
+    if ($('acctMain').hidden) buildAcct($('acctMain'), u);
+  }
+  $('acctRowStart').onclick = () => { if ($('acctStart').hidden) buildAcct($('acctStart'), null); toggleAcct($('acctRowStart'), $('acctStart')); };
+  $('acctRow').onclick = async () => { if ($('acctMain').hidden) buildAcct($('acctMain'), await sessionUser()); toggleAcct($('acctRow'), $('acctMain')); };
 
   // ---------- 시작 ----------
   (function boot() {
@@ -563,6 +667,13 @@
     }
     const code = ls.get('drawer.code');
     if (code && getCfg()) { tryConnect('join', code); return; }
+    if (getCfg()) {
+      sessionUser().then(async (u) => {
+        if (isAnon(u)) { showStart(); return; }
+        try { await afterLogin(); enter(); } catch (e) { toast(errMsg(e), 'alert'); showStart(); }
+      });
+      return;
+    }
     showStart();
   })();
 })();

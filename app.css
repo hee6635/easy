@@ -141,6 +141,9 @@ button:disabled { opacity: .45; cursor: default; }
 .chev { color: var(--sub); display: grid; transition: transform .34s var(--ease); }
 .open .chev { transform: rotate(180deg); }
 .new-form { padding: 4px 8px 10px; }
+.row .row-value + .chev { margin-left: -4px; }
+.row-value.muted { color: var(--sub); font-weight: 500; }
+#acctValue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
 .qr { align-self: center; background: #fff; border-radius: 18px; padding: 14px; width: min(260px, 72vw); aspect-ratio: 1; display: grid; place-items: center; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .sheet-title { font-weight: 700; font-size: 19px; text-align: center; }
