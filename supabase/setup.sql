@@ -1,13 +1,13 @@
--- 폰 서랍: Supabase SQL Editor에 통째로 붙여넣고 Run 하세요. (여러 번 실행해도 안전)
--- 로그인 없이 "연결 코드"로 같은 서랍에 들어가는 방식. 폰마다 익명 로그인을 씁니다.
+/* 폰 서랍: Supabase SQL Editor에 통째로 붙여넣고 Run 하세요. (여러 번 실행해도 안전) */
+/* 로그인 없이 "연결 코드"로 같은 서랍에 들어가는 방식. 폰마다 익명 로그인을 씁니다. */
 
 create extension if not exists pgcrypto with schema extensions;
 
--- 1) 서랍 · 서랍에 연결된 폰
+/* 1) 서랍 · 서랍에 연결된 폰 */
 create table if not exists public.drawers (
   id         uuid primary key default gen_random_uuid(),
-  code_hash  text not null unique,          -- 코드로 찾기
-  code       text,                          -- 서랍 멤버만 함수로 받음 (계정 로그인한 새 폰이 QR을 다시 만들 수 있게)
+  code_hash  text not null unique, /* 코드로 찾기 */
+  code       text, /* 서랍 멤버만 함수로 받음 (계정 로그인한 새 폰이 QR을 다시 만들 수 있게) */
   created_at timestamptz not null default now()
 );
 create table if not exists public.members (
@@ -17,12 +17,12 @@ create table if not exists public.members (
   primary key (drawer_id, user_id)
 );
 alter table public.drawers add column if not exists code text;
-alter table public.drawers enable row level security;   -- 정책 없음 = 직접 못 읽음 (함수로만)
+alter table public.drawers enable row level security; /* 정책 없음 = 직접 못 읽음 (함수로만) */
 alter table public.members enable row level security;
 drop policy if exists "see own membership" on public.members;
 create policy "see own membership" on public.members for select to authenticated using (user_id = auth.uid());
 
--- 2) 글자/파일 목록
+/* 2) 글자/파일 목록 */
 create table if not exists public.items (
   id         uuid primary key default gen_random_uuid(),
   drawer_id  uuid references public.drawers on delete cascade,
@@ -32,11 +32,11 @@ create table if not exists public.items (
   size       bigint,
   mime       text,
   path       text,
-  parts      int not null default 1,        -- 큰 파일은 path.p0, path.p1 … 조각으로 저장
+  parts      int not null default 1, /* 큰 파일은 path.p0, path.p1 … 조각으로 저장 */
   device     text,
   created_at timestamptz not null default now()
 );
--- 예전 버전(이메일 로그인)으로 만든 표가 있어도 맞춰 줌
+/* 예전 버전(이메일 로그인)으로 만든 표가 있어도 맞춰 줌 */
 alter table public.items add column if not exists drawer_id uuid references public.drawers on delete cascade;
 alter table public.items add column if not exists parts int not null default 1;
 do $$ begin
@@ -52,7 +52,7 @@ create policy "drawer items" on public.items
   using (drawer_id in (select drawer_id from public.members where user_id = auth.uid()))
   with check (drawer_id in (select drawer_id from public.members where user_id = auth.uid()));
 
--- 3) 서랍 만들기 · 코드로 들어가기 (한 폰은 서랍 하나)
+/* 3) 서랍 만들기 · 코드로 들어가기 (한 폰은 서랍 하나) */
 create or replace function public.create_drawer() returns json
 language plpgsql security definer set search_path = public, extensions as $$
 declare c text; d uuid;
@@ -78,7 +78,7 @@ begin
   return d;
 end $$;
 
--- 계정으로 로그인한 폰: 그 계정의 서랍 찾기
+/* 계정으로 로그인한 폰: 그 계정의 서랍 찾기 */
 create or replace function public.my_drawer() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('drawer', m.drawer_id, 'code', d.code)
@@ -94,19 +94,19 @@ revoke all on function public.join_drawer(text) from public, anon;
 grant execute on function public.create_drawer() to authenticated;
 grant execute on function public.join_drawer(text) to authenticated;
 
--- 새 프로젝트는 "새 표에 API 권한 자동 주기"가 꺼져 있어서 직접 줌 (어떤 줄을 볼 수 있는지는 위 보안 규칙이 정함)
+/* 새 프로젝트는 "새 표에 API 권한 자동 주기"가 꺼져 있어서 직접 줌 (어떤 줄을 볼 수 있는지는 위 보안 규칙이 정함) */
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.items to authenticated;
 grant select on public.members to authenticated;
 revoke all on public.drawers from anon, authenticated;
 revoke all on public.items, public.members from anon;
 
--- 4) 실시간 동기화 켜기
+/* 4) 실시간 동기화 켜기 */
 do $$ begin
   alter publication supabase_realtime add table public.items;
 exception when duplicate_object then null; end $$;
 
--- 5) 파일 저장소 (비공개). 경로 첫 폴더 = 서랍 번호
+/* 5) 파일 저장소 (비공개). 경로 첫 폴더 = 서랍 번호 */
 insert into storage.buckets (id, name, public)
 values ('files', 'files', false)
 on conflict (id) do nothing;
