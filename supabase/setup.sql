@@ -13,6 +13,8 @@ create table if not exists public.items (
   device     text,
   created_at timestamptz not null default now()
 );
+-- 큰 파일은 여러 조각(path.p0, path.p1, ...)으로 나눠 저장. 1이면 조각 없이 path 하나.
+alter table public.items add column if not exists parts int not null default 1;
 create index if not exists items_user_created on public.items (user_id, created_at desc);
 
 -- 2) 본인 것만 읽고 쓰기

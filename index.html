@@ -133,7 +133,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 (() => {
   const $ = (id) => document.getElementById(id);
   const BUCKET = "files";
-  const MAX = 50 * 1024 * 1024; // Supabase 무료 플랜 파일당 한도
+  const MAX = 200 * 1024 * 1024;   // 앱에서 허용하는 파일 하나 크기
+  const CHUNK = 40 * 1024 * 1024;  // Supabase 무료 플랜은 객체 하나 50MB까지라 40MB 조각으로 나눔
+  const partPaths = (it) => (it.parts || 1) > 1 ? Array.from({ length: it.parts }, (_, i) => it.path + ".p" + i) : [it.path];
 
   const cfg = window.DRAWER_CONFIG || {};
   if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes("YOUR-PROJECT")) {
@@ -179,7 +181,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   }
 
   async function loadThumbs() {
-    const need = items.filter(i => i.kind === "file" && /^image\//.test(i.mime || "") && !thumbs.has(i.path)).map(i => i.path);
+    const need = items.filter(i => i.kind === "file" && (i.parts || 1) === 1 && /^image\//.test(i.mime || "") && !thumbs.has(i.path)).map(i => i.path);
     if (!need.length) return;
     const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 60 * 60 * 6);
     (data || []).forEach(r => { if (r.signedUrl) thumbs.set(r.path, r.signedUrl); });
@@ -279,21 +281,35 @@ button:disabled { opacity: 0.5; cursor: default; }
     if (!files.length) return;
     const box = $("uploading"); box.hidden = false; box.className = "notice";
     for (const file of files) {
-      if (file.size > MAX) { box.className = "notice err"; box.textContent = file.name + ": 50MB까지만 올릴 수 있어요"; return; }
-      box.textContent = file.name + " 올리는 중…";
+      if (file.size > MAX) { box.className = "notice err"; box.textContent = file.name + ": 200MB까지만 올릴 수 있어요"; return; }
       // 저장 경로는 영문/숫자만 (한글 파일명은 Supabase 경로에서 거부됨). 원래 이름은 표에 따로 저장.
       const e = ext(file.name);
       const path = me.id + "/" + crypto.randomUUID() + (e ? "." + e : "");
       const mime = file.type || "application/octet-stream";
-      const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: mime, upsert: false });
-      if (up.error) { box.className = "notice err"; box.textContent = file.name + ": 올리지 못했어요 (" + up.error.message + ")"; return; }
-      const { error } = await sb.from("items").insert({ kind: "file", name: file.name || "파일", size: file.size, mime, path, device: myId });
-      if (error) { await sb.storage.from(BUCKET).remove([path]); box.className = "notice err"; box.textContent = file.name + ": 목록에 추가하지 못했어요"; return; }
+      const parts = Math.max(1, Math.ceil(file.size / CHUNK));
+      const it = { path, parts };
+      const done = [];
+      for (let i = 0; i < parts; i++) {
+        box.textContent = file.name + " 올리는 중…" + (parts > 1 ? " (" + (i + 1) + "/" + parts + ")" : "");
+        const p = partPaths(it)[i];
+        const body = parts > 1 ? file.slice(i * CHUNK, (i + 1) * CHUNK) : file;
+        const up = await sb.storage.from(BUCKET).upload(p, body, { contentType: parts > 1 ? "application/octet-stream" : mime, upsert: false });
+        if (up.error) {
+          if (done.length) await sb.storage.from(BUCKET).remove(done);
+          box.className = "notice err";
+          box.textContent = file.name + ": 올리지 못했어요 (" + up.error.message + ")";
+          return;
+        }
+        done.push(p);
+      }
+      const { error } = await sb.from("items").insert({ kind: "file", name: file.name || "파일", size: file.size, mime, path, parts, device: myId });
+      if (error) { await sb.storage.from(BUCKET).remove(done); box.className = "notice err"; box.textContent = file.name + ": 목록에 추가하지 못했어요"; return; }
     }
     box.hidden = true; toast("올렸어요");
   }
 
   async function openFile(it, asDownload, btn) {
+    if ((it.parts || 1) > 1) return openChunked(it, asDownload, btn);
     btn.disabled = true;
     const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(it.path, 600, asDownload ? { download: it.name || true } : undefined);
     btn.disabled = false;
@@ -303,9 +319,33 @@ button:disabled { opacity: 0.5; cursor: default; }
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // 조각난 파일: 조각을 차례로 받아 폰 안에서 합친 뒤 저장/열기
+  async function openChunked(it, asDownload, btn) {
+    const label = btn.textContent; btn.disabled = true;
+    // 사파리는 await 뒤에 새 창을 막으니, 열어보기는 빈 창을 먼저 열어둠
+    const win = asDownload ? null : window.open("", "_blank");
+    try {
+      const pieces = [], paths = partPaths(it);
+      for (let i = 0; i < paths.length; i++) {
+        btn.textContent = "받는 중 " + (i + 1) + "/" + paths.length;
+        const { data, error } = await sb.storage.from(BUCKET).download(paths[i]);
+        if (error) throw error;
+        pieces.push(data);
+      }
+      const url = URL.createObjectURL(new Blob(pieces, { type: it.mime || "application/octet-stream" }));
+      if (win) win.location.href = url;
+      else { const a = document.createElement("a"); a.href = url; a.download = it.name || "file"; document.body.appendChild(a); a.click(); a.remove(); }
+      setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    } catch (e) {
+      if (win) win.close();
+      toast("파일을 가져오지 못했어요");
+    }
+    btn.disabled = false; btn.textContent = label;
+  }
+
   async function removeItem(it, btn) {
     btn.disabled = true;
-    if (it.kind === "file" && it.path) await sb.storage.from(BUCKET).remove([it.path]);
+    if (it.kind === "file" && it.path) await sb.storage.from(BUCKET).remove(partPaths(it));
     const { error } = await sb.from("items").delete().eq("id", it.id);
     if (error) { btn.disabled = false; return toast("삭제하지 못했어요"); }
     toast("삭제했어요");
