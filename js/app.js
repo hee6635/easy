@@ -125,6 +125,7 @@
     $('start').hidden = true;
     if ($('main').hidden) showView($('main'));
     setStatus('', '불러오는 중'); load(); subscribe(); refreshAcct();
+    setTimeout(consumeShared, 700);
   }
 
   // ---------- 데이터 ----------
@@ -367,19 +368,25 @@
   try { input.value = localStorage.getItem('drawer.draft') || ''; } catch (_) {}
   syncSend();
 
+  // 글자 하나를 서랍에 넣음. 성공하면 true
+  async function sendValue(v) {
+    const { data, error } = await sb.from('items').insert({ drawer_id: drawer, kind: 'text', text: v, device: myId }).select().single();
+    if (error) return false;
+    if (!items.some((i) => i.id === data.id)) items.unshift(data);
+    if (filter === 'file') { filter = 'all'; segUpdate(true); }
+    render();
+    return true;
+  }
   $('sendBtn').onclick = async () => {
     const btn = $('sendBtn');
     const v = input.value;
     if (!v.trim()) { M.anim(btn, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 260 }); return; }
     btn.disabled = true;
-    const { data, error } = await sb.from('items').insert({ drawer_id: drawer, kind: 'text', text: v, device: myId }).select().single();
+    const ok = await sendValue(v);
     btn.disabled = false;
-    if (error) { toast('못 보냈어요. 다시 눌러주세요', 'alert'); return; }
+    if (!ok) { toast('못 보냈어요. 다시 눌러주세요', 'alert'); return; }
     M.pop(btn);
     input.value = ''; syncSend(); try { localStorage.removeItem('drawer.draft'); } catch (_) {}
-    if (!items.some((i) => i.id === data.id)) items.unshift(data);
-    if (filter === 'file') { filter = 'all'; segUpdate(true); }
-    render();
   };
 
   $('fileBtn').onclick = () => $('fileInput').click();
@@ -425,12 +432,12 @@
   }
 
   async function uploadFiles(files) {
-    let cleaned = 0;
+    let cleaned = 0, bad = 0;
     for (const file of files) {
-      if (file.size > MAX) { toast(file.name + ' · 200MB까지만 돼요', 'alert'); continue; }
+      if (file.size > MAX) { toast(file.name + ' · 200MB까지만 돼요', 'alert'); bad++; continue; }
       const ui = uploadRow(file);
       try { cleaned += await makeRoom(file.size); }
-      catch (e) { ui.fail(); toast('저장 공간을 정리하지 못했어요', 'alert'); return; }
+      catch (e) { ui.fail(); toast('저장 공간을 정리하지 못했어요', 'alert'); return false; }
       const e2 = ext(file.name);
       const path = drawer + '/' + uid() + (e2 ? '.' + e2 : ''); // 한글 파일명은 경로에서 거부돼서 영문 경로 + 원래 이름은 표에
       const mime = file.type || 'application/octet-stream';
@@ -456,9 +463,10 @@
           render();
         }
       }
-      if (failed) { if (doneP.length) await sb.storage.from(BUCKET).remove(doneP); ui.fail(); toast(file.name + ' · 올리지 못했어요', 'alert'); }
+      if (failed) { if (doneP.length) await sb.storage.from(BUCKET).remove(doneP); ui.fail(); toast(file.name + ' · 올리지 못했어요', 'alert'); bad++; }
     }
     if (cleaned) toast('오래된 파일 ' + cleaned + '개를 지웠어요', 'trash');
+    return bad === 0;
   }
 
   async function getFile(it, asDownload, btn) {
@@ -656,6 +664,34 @@
   }
   $('acctRowStart').onclick = () => { if ($('acctStart').hidden) buildAcct($('acctStart'), null); toggleAcct($('acctRowStart'), $('acctStart')); };
   $('acctRow').onclick = async () => { if ($('acctMain').hidden) buildAcct($('acctMain'), await sessionUser()); toggleAcct($('acctRow'), $('acctMain')); };
+
+  // ---------- 공유로 받기 (안드로이드: 다른 앱의 공유 → 폰 서랍) ----------
+  // sw.js가 받아 둔 글자 · 파일을 서랍에 연결된 뒤 넣는다. 넣은 것만 지워서, 실패하면 다음에 다시 시도.
+  let sharing = false;
+  async function consumeShared() {
+    if (sharing || !drawer || !('caches' in window)) return;
+    sharing = true;
+    try {
+      const cache = await caches.open('share-inbox');
+      const metas = (await cache.keys()).filter((r) => r.url.endsWith('-meta'));
+      for (const k of metas) {
+        const meta = await (await cache.match(k)).json();
+        if (meta.text && !meta.textDone) {
+          if (!(await sendValue(meta.text))) throw new Error('text');
+          meta.textDone = true; await cache.put(k, new Response(JSON.stringify(meta)));
+        }
+        const files = [];
+        for (const f of meta.files) { const r = await cache.match(f.key); if (r) files.push(new File([await r.blob()], f.name, { type: f.type })); }
+        if (files.length && !(await uploadFiles(files))) throw new Error('files');
+        for (const f of meta.files) await cache.delete(f.key);
+        await cache.delete(k);
+        toast('공유받은 걸 넣었어요', 'check');
+      }
+    } catch (_) { toast('공유받은 걸 넣지 못했어요. 다시 열면 다시 해볼게요', 'alert'); }
+    sharing = false;
+    if (/[?&]shared=1/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
   // ---------- 시작 ----------
   (function boot() {
