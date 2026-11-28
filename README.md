@@ -45,7 +45,11 @@ anon 키는 공개돼도 괜찮은 키예요. 데이터는 로그인과 보안 �
 ## 무료 한도 (Supabase Free 기준)
 - 파일 저장 공간은 1GB예요. 오래된 파일은 앱에서 **삭제**해 주세요.
 - 파일은 한 개에 200MB까지 올릴 수 있어요. 40MB보다 크면 40MB 조각으로 나눠 올리고, 받을 때 폰 안에서 다시 합쳐요.
-- 일주일 동안 한 번도 안 쓰면 프로젝트가 일시정지돼요. Supabase 대시보드에서 **Restore**를 누르면 다시 켜져요.
+- 원래는 일주일 동안 안 쓰면 프로젝트가 일시정지돼요. 데이터는 지워지지 않아요.
+  이 저장소에는 3일마다 자동으로 접속해서 깨워두는 GitHub Actions(`.github/workflows/keepalive.yml`)가 들어 있어서, 안 쓰셔도 멈추지 않아요.
+  - 코드가 `main` 브랜치에 있어야 돌아가요.
+  - 저장소 **Actions** 탭에서 "Supabase 깨워두기"를 직접 한 번 실행해 볼 수 있어요.
+  - 혹시 멈췄다면 Supabase 대시보드에서 **Restore**를 누르면 다시 켜져요.
 
 ## 파일 구성
 | 파일 | 내용 |
@@ -53,5 +57,6 @@ anon 키는 공개돼도 괜찮은 키예요. 데이터는 로그인과 보안 �
 | `index.html` | 앱 전체 (화면 + 동작) |
 | `config.js` | Supabase 주소와 키 |
 | `supabase/setup.sql` | 테이블, 보안 규칙, 파일 저장소 설정 |
+| `.github/workflows/keepalive.yml` | 3일마다 Supabase를 깨워두는 자동 작업 |
 | `manifest.webmanifest`, `icon.svg` | 홈 화면 추가용 이름과 아이콘 |
 | `claude-artifact/` | 이전에 만든 Claude 전용 버전 (안 써도 됨) |

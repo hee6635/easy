@@ -1,0 +1,53 @@
+# Supabase 무료 프로젝트는 7일간 요청이 없으면 일시정지돼요.
+# 3일마다 한 번 접속해서 깨워둡니다. 주소와 키는 config.js에서 읽어서 따로 설정할 게 없어요.
+name: Supabase 깨워두기
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # 3일마다 (한국시간 낮 12시 17분쯤)
+  workflow_dispatch:          # Actions 탭에서 직접 실행도 가능
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Supabase에 접속
+        run: |
+          URL=$(grep -oE 'SUPABASE_URL: *"[^"]+"' config.js | sed -E 's/.*"([^"]+)"/\1/')
+          KEY=$(grep -oE 'SUPABASE_ANON_KEY: *"[^"]+"' config.js | sed -E 's/.*"([^"]+)"/\1/')
+          if [ -z "$URL" ] || echo "$URL" | grep -q YOUR-PROJECT; then
+            echo "config.js가 아직 설정되지 않았어요. 건너뜁니다."; exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+            "$URL/rest/v1/items?select=id&limit=1")
+          echo "응답 코드: $code"
+          if [ "$code" -ge 500 ] || [ "$code" = "000" ]; then
+            echo "::warning::Supabase가 응답하지 않아요. 이미 일시정지됐다면 대시보드에서 Restore를 눌러주세요."
+            exit 1
+          fi
+
+      # GitHub은 60일 동안 커밋이 없는 저장소의 예약 작업을 꺼버려요.
+      # 마지막 커밋이 50일 넘었으면 작은 기록 파일을 하나 커밋해서 막아둡니다.
+      - name: 예약 작업이 꺼지지 않게 유지
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 50 ]; then
+            mkdir -p .github
+            date -u +%Y-%m-%dT%H:%M:%SZ > .github/keepalive.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive.txt
+            git commit -m "keepalive"
+            git push
+          else
+            echo "최근 커밋이 있어서 건너뜁니다."
+          fi
