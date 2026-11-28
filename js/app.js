@@ -58,7 +58,7 @@
     set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} },
   };
   const fileCfg = window.DRAWER_CONFIG || {};
-  const hasFileCfg = !!(fileCfg.SUPABASE_URL && !fileCfg.SUPABASE_URL.includes('YOUR-PROJECT'));
+  const hasFileCfg = !!(fileCfg.SUPABASE_URL && !fileCfg.SUPABASE_URL.includes('YOUR-PROJECT') && fileCfg.SUPABASE_ANON_KEY && !fileCfg.SUPABASE_ANON_KEY.includes('YOUR-'));
   function getCfg() {
     if (hasFileCfg) return { u: fileCfg.SUPABASE_URL, k: fileCfg.SUPABASE_ANON_KEY };
     try { return JSON.parse(ls.get('drawer.cfg') || 'null'); } catch (_) { return null; }

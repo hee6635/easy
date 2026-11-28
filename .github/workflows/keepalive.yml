@@ -22,7 +22,7 @@ jobs:
         run: |
           URL=$(grep -oE 'SUPABASE_URL: *"[^"]+"' config.js | sed -E 's/.*"([^"]+)"/\1/')
           KEY=$(grep -oE 'SUPABASE_ANON_KEY: *"[^"]+"' config.js | sed -E 's/.*"([^"]+)"/\1/')
-          if [ -z "$URL" ] || echo "$URL" | grep -q YOUR-PROJECT; then
+          if [ -z "$URL" ] || [ -z "$KEY" ] || echo "$URL $KEY" | grep -q YOUR-; then
             echo "config.js가 아직 설정되지 않았어요. 건너뜁니다."; exit 0
           fi
           code=$(curl -s -o /dev/null -w '%{http_code}' \
