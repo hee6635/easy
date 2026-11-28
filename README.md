@@ -61,6 +61,7 @@ anon 키는 공개돼도 괜찮은 키예요. 데이터는 로그인과 보안 �
 | `js/icons.js` | 선 아이콘 |
 | `js/devlog.js` | 개발자 기록 (제목을 빠르게 5번 누르기) |
 | `design/demo.mp4` | 화면 · 모션 시안 영상 |
+| `design/screens.png` | 주요 화면 시안 (밝은 · 어두운) |
 | `CLAUDE.md` | 작업 규칙 |
 | `config.js` | Supabase 주소와 키 |
 | `supabase/setup.sql` | 테이블, 보안 규칙, 파일 저장소 설정 |
