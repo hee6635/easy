@@ -121,6 +121,7 @@ button:disabled { opacity: 0.5; cursor: default; }
       <button class="chip" type="button" data-f="file">파일</button>
     </div>
 
+    <p class="hint" id="usage"></p>
     <div class="list" id="list"></div>
     <button class="link" id="logout" type="button">로그아웃</button>
   </div>
@@ -135,7 +136,8 @@ button:disabled { opacity: 0.5; cursor: default; }
   const BUCKET = "files";
   const MAX = 200 * 1024 * 1024;   // 앱에서 허용하는 파일 하나 크기
   const CHUNK = 40 * 1024 * 1024;  // Supabase 무료 플랜은 객체 하나 50MB까지라 40MB 조각으로 나눔
-  const partPaths = (it) => (it.parts || 1) > 1 ? Array.from({ length: it.parts }, (_, i) => it.path + ".p" + i) : [it.path];
+  const LIMIT = 900 * 1024 * 1024; // 무료 저장 공간 1GB에서 여유를 둔 값. 넘으면 오래된 파일부터 자동 삭제
+  const partPaths =(it) => (it.parts || 1) > 1 ? Array.from({ length: it.parts }, (_, i) => it.path + ".p" + i) : [it.path];
 
   const cfg = window.DRAWER_CONFIG || {};
   if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes("YOUR-PROJECT")) {
@@ -199,6 +201,8 @@ button:disabled { opacity: 0.5; cursor: default; }
   // ---------- 화면 ----------
   function render() {
     document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.f === filter)));
+    const used = items.reduce((s, i) => s + (i.kind === "file" ? i.size || 0 : 0), 0);
+    $("usage").textContent = "파일 " + fmtSize(used) + " / " + fmtSize(LIMIT) + " 사용 · 넘으면 오래된 파일부터 자동 삭제";
     const list = $("list"); list.textContent = "";
     const shown = items.filter(it => filter === "all" || it.kind === filter);
     if (!shown.length) {
@@ -277,11 +281,29 @@ button:disabled { opacity: 0.5; cursor: default; }
     toast("보냈어요");
   }
 
+  // 새 파일이 들어갈 자리가 없으면 가장 오래된 파일부터 지움. 지운 개수를 돌려줌.
+  async function makeRoom(need) {
+    const { data, error } = await sb.from("items").select("id,path,parts,size").eq("kind", "file").order("created_at", { ascending: true });
+    if (error) throw error;
+    let total = data.reduce((s, r) => s + (r.size || 0), 0), removed = 0;
+    for (const r of data) {
+      if (total + need <= LIMIT) break;
+      await sb.storage.from(BUCKET).remove(partPaths(r));
+      const del = await sb.from("items").delete().eq("id", r.id);
+      if (del.error) throw del.error;
+      total -= r.size || 0; removed++;
+    }
+    return removed;
+  }
+
   async function uploadFiles(files) {
     if (!files.length) return;
     const box = $("uploading"); box.hidden = false; box.className = "notice";
+    let cleaned = 0;
     for (const file of files) {
       if (file.size > MAX) { box.className = "notice err"; box.textContent = file.name + ": 200MB까지만 올릴 수 있어요"; return; }
+      try { cleaned += await makeRoom(file.size); }
+      catch (e) { box.className = "notice err"; box.textContent = "저장 공간을 정리하지 못했어요. 다시 시도해 주세요"; return; }
       // 저장 경로는 영문/숫자만 (한글 파일명은 Supabase 경로에서 거부됨). 원래 이름은 표에 따로 저장.
       const e = ext(file.name);
       const path = me.id + "/" + crypto.randomUUID() + (e ? "." + e : "");
@@ -305,7 +327,9 @@ button:disabled { opacity: 0.5; cursor: default; }
       const { error } = await sb.from("items").insert({ kind: "file", name: file.name || "파일", size: file.size, mime, path, parts, device: myId });
       if (error) { await sb.storage.from(BUCKET).remove(done); box.className = "notice err"; box.textContent = file.name + ": 목록에 추가하지 못했어요"; return; }
     }
-    box.hidden = true; toast("올렸어요");
+    if (cleaned) { box.className = "notice"; box.textContent = "자리가 모자라서 오래된 파일 " + cleaned + "개를 자동으로 지웠어요."; setTimeout(() => box.hidden = true, 6000); }
+    else box.hidden = true;
+    toast("올렸어요");
   }
 
   async function openFile(it, asDownload, btn) {
