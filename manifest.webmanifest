@@ -1,0 +1,9 @@
+{
+  "name": "폰 서랍",
+  "short_name": "폰 서랍",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#eef2f1",
+  "theme_color": "#0f7a6c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,160 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>폰 서랍</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<meta name="theme-color" content="#0f7a6c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
-/* Layout: one narrow column, like a drawer — composer on top, newest items stacked below. */
 :root {
-  --bg: #eef2f1;
-  --surface: #ffffff;
-  --fg: #16211f;
-  --muted: #5d6b68;
-  --line: #d5dedb;
-  --accent: #0f7a6c;
-  --accent-ink: #ffffff;
-  --accent-soft: #dcefeb;
-  --danger: #b4372f;
+  --bg: #eef2f1; --surface: #ffffff; --fg: #16211f; --muted: #5d6b68; --line: #d5dedb;
+  --accent: #0f7a6c; --accent-ink: #ffffff; --accent-soft: #dcefeb; --danger: #b4372f;
   --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root {
     --bg: #0f1514; --surface: #182120; --fg: #e4ecea; --muted: #93a39f; --line: #2a3634;
     --accent: #3fbfab; --accent-ink: #06201c; --accent-soft: #19332f; --danger: #f07b72;
     color-scheme: dark;
   }
 }
-:root[data-theme="dark"] {
-  --bg: #0f1514; --surface: #182120; --fg: #e4ecea; --muted: #93a39f; --line: #2a3634;
-  --accent: #3fbfab; --accent-ink: #06201c; --accent-soft: #19332f; --danger: #f07b72;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
+html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 16px 48px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
 }
+[hidden] { display: none !important; }
 .wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.02em; }
 .status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.dot.on { background: var(--accent); }
-.dot.off { background: var(--danger); }
-
-.composer { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-textarea {
-  width: 100%; min-height: 96px; resize: vertical; border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 12px; font: inherit; background: var(--bg); color: var(--fg);
+.dot.on { background: var(--accent); } .dot.off { background: var(--danger); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+textarea, input[type=email], input[type=password] {
+  width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; background: var(--bg); color: var(--fg);
 }
-textarea:focus-visible, button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+textarea { min-height: 96px; resize: vertical; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 button, .btn {
-  font: inherit; font-weight: 500; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
-  color: var(--fg); padding: 10px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px;
+  font: inherit; font-weight: 500; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+  padding: 10px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
 }
 button:disabled { opacity: 0.5; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .grow { flex: 1 1 140px; }
 .danger { color: var(--danger); }
+.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--muted); font-size: 0.8rem; text-decoration: underline; }
 .hint { font-size: 0.8rem; color: var(--muted); margin: 0; }
-.notice { font-size: 0.875rem; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); }
+.notice { font-size: 0.875rem; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
 .notice.err { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
-
 .filters { display: flex; gap: 6px; }
 .chip { min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 0.875rem; }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-
 .list { display: flex; flex-direction: column; gap: 10px; }
-.item { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.item { min-width: 0; }
 .item.fresh { border-color: var(--accent); }
 .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--muted); }
-.meta .tag { font-family: var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; }
-.text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; margin: 0; }
+.tag { font-family: var(--font-mono); letter-spacing: 0.04em; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .text.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .more { border: 0; background: none; padding: 0; min-height: 0; color: var(--accent); font-size: 0.875rem; align-self: flex-start; }
 .file { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .thumb { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--bg); flex: none; border: 1px solid var(--line); }
 .ficon { width: 64px; height: 64px; border-radius: 10px; flex: none; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-family: var(--font-mono); font-size: 0.75rem; text-transform: uppercase; }
-.fname { font-weight: 500; word-break: break-all; min-width: 0; }
+.fname { font-weight: 500; word-break: break-all; }
 .fsize { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .actions .primary { flex: 1 1 auto; }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; border: 1px dashed var(--line); border-radius: 14px; }
 .empty strong { display: block; color: var(--fg); margin-bottom: 4px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: 0.9rem; z-index: 20; }
-@media (prefers-reduced-motion: no-preference) { .item { transition: border-color .6s; } }
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header>
     <h1>폰 서랍</h1>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">연결 중…</span></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">준비 중…</span></div>
   </header>
 
-  <div id="blocked" class="notice err" hidden></div>
+  <div id="setupMsg" class="notice err" hidden>config.js에 Supabase 주소와 키를 넣어주세요. (README 참고)</div>
 
-  <section class="composer" aria-label="보내기">
-    <label for="input" class="hint">여기에 길게 눌러 붙여넣기 → 보내기. 다른 폰에서 이 페이지를 열면 바로 보여요.</label>
-    <textarea id="input" placeholder="복사한 글자를 붙여넣으세요"></textarea>
-    <div class="row">
-      <button class="primary grow" id="sendBtn" type="button">글자 보내기</button>
-      <button class="grow" id="fileBtn" type="button">파일 올리기</button>
-      <input id="fileInput" type="file" multiple hidden>
+  <!-- 로그인 -->
+  <form id="login" class="card" hidden>
+    <p class="hint">두 폰 모두 같은 계정으로 한 번만 로그인하면 계속 유지돼요.</p>
+    <input id="email" type="email" autocomplete="username" placeholder="이메일" required>
+    <input id="password" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+    <button class="primary" id="loginBtn" type="submit">로그인</button>
+    <div id="loginErr" class="notice err" hidden></div>
+  </form>
+
+  <!-- 앱 -->
+  <div id="app" class="wrap" hidden style="gap:16px">
+    <section class="card" aria-label="보내기">
+      <label for="input" class="hint">여기에 길게 눌러 붙여넣기 → 보내기. 다른 폰에서 열면 바로 보여요.</label>
+      <textarea id="input" placeholder="복사한 글자를 붙여넣으세요"></textarea>
+      <div class="row">
+        <button class="primary grow" id="sendBtn" type="button">글자 보내기</button>
+        <button class="grow" id="fileBtn" type="button">파일 올리기</button>
+        <input id="fileInput" type="file" multiple hidden>
+      </div>
+      <div id="uploading" class="notice" hidden></div>
+    </section>
+
+    <div class="filters" role="group" aria-label="보기">
+      <button class="chip" type="button" data-f="all">전체</button>
+      <button class="chip" type="button" data-f="text">글자</button>
+      <button class="chip" type="button" data-f="file">파일</button>
     </div>
-    <div id="uploading" class="notice" hidden></div>
-  </section>
 
-  <div class="filters" role="group" aria-label="보기">
-    <button class="chip" type="button" data-f="all" aria-pressed="true">전체</button>
-    <button class="chip" type="button" data-f="text" aria-pressed="false">글자</button>
-    <button class="chip" type="button" data-f="file" aria-pressed="false">파일</button>
-  </div>
-
-  <div class="list" id="list">
-    <div class="empty"><strong>아직 서랍이 비어 있어요</strong>위에 글자를 붙여넣거나 파일을 올리면 여기 쌓이고, 다른 폰에서도 똑같이 보여요.</div>
+    <div class="list" id="list"></div>
+    <button class="link" id="logout" type="button">로그아웃</button>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const NATIVE = new Set(["image/png","image/jpeg","image/gif","image/webp","video/mp4","video/webm","application/pdf"]);
-  const CHUNK = 12 * 1024 * 1024;      // raw bytes per stored piece
-  const MAX = 60 * 1024 * 1024;        // per-file limit
+  const BUCKET = "files";
+  const MAX = 50 * 1024 * 1024; // Supabase 무료 플랜 파일당 한도
 
-  let db = null, assets = null, downloads = null;
-  let items = [], filter = "all", seen = null;
-  const expanded = new Set();
+  const cfg = window.DRAWER_CONFIG || {};
+  if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.includes("YOUR-PROJECT")) {
+    $("setupMsg").hidden = false; setStatus("off", "설정 필요"); return;
+  }
+  const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
-  // Per-phone id so the list can say which phone sent what.
+  let me = null, items = [], filter = "all", seen = null, channel = null;
+  const expanded = new Set(), thumbs = new Map();
+
   let myId = "";
-  try { myId = localStorage.getItem("drawer.device") || ""; if (!myId) { myId = Math.random().toString(36).slice(2, 10); localStorage.setItem("drawer.device", myId); } } catch (e) { myId = "x" + Math.random().toString(36).slice(2, 8); }
+  try { myId = localStorage.getItem("drawer.device") || ""; if (!myId) { myId = Math.random().toString(36).slice(2, 10); localStorage.setItem("drawer.device", myId); } } catch (e) { myId = "x"; }
   try { filter = localStorage.getItem("drawer.filter") || "all"; } catch (e) {}
 
-  function toast(msg) {
-    const t = $("toast"); t.textContent = msg; t.hidden = false;
-    clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 1800);
-  }
-  function setStatus(state, text) {
-    $("dot").className = "dot " + (state || ""); $("statusText").textContent = text;
-  }
-  function fmtSize(n) {
-    if (n < 1024) return n + " B";
-    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
-    return (n / 1024 / 1024).toFixed(1) + " MB";
-  }
-  function fmtTime(ms) {
-    const d = new Date(ms), now = new Date();
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 1800); }
+  function setStatus(s, text) { $("dot").className = "dot " + (s || ""); $("statusText").textContent = text; }
+  function fmtSize(n) { return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+  function fmtTime(iso) {
+    const d = new Date(iso), now = new Date();
     const hm = d.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
-    if (d.toDateString() === now.toDateString()) return "오늘 " + hm;
-    return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+    return d.toDateString() === now.toDateString() ? "오늘 " + hm : (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
   }
-  function ext(name) { const m = /\.([^.]{1,5})$/.exec(name || ""); return m ? m[1] : "file"; }
+  function ext(name) { const m = /\.([^.]{1,5})$/.exec(name || ""); return m ? m[1].toLowerCase() : ""; }
 
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); toast("복사됐어요"); }
@@ -165,35 +167,61 @@ button:disabled { opacity: 0.5; cursor: default; }
     }
   }
 
-  // ---- render ----
+  // ---------- 데이터 ----------
+  async function load() {
+    const { data, error } = await sb.from("items").select("*").order("created_at", { ascending: false }).limit(300);
+    if (error) { setStatus("off", "불러오기 실패"); return; }
+    items = data;
+    await loadThumbs();
+    render();
+    if (!seen) seen = new Set(items.map(i => i.id)); else setTimeout(() => items.forEach(i => seen.add(i.id)), 4000);
+    setStatus("on", "동기화됨");
+  }
+
+  async function loadThumbs() {
+    const need = items.filter(i => i.kind === "file" && /^image\//.test(i.mime || "") && !thumbs.has(i.path)).map(i => i.path);
+    if (!need.length) return;
+    const { data } = await sb.storage.from(BUCKET).createSignedUrls(need, 60 * 60 * 6);
+    (data || []).forEach(r => { if (r.signedUrl) thumbs.set(r.path, r.signedUrl); });
+  }
+
+  function subscribe() {
+    if (channel) sb.removeChannel(channel);
+    channel = sb.channel("items-" + me.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "items", filter: "user_id=eq." + me.id }, () => load())
+      .subscribe((s) => { if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") setStatus("off", "실시간 끊김 · 새로고침"); });
+  }
+  // 폰은 앱을 내렸다 올리면 연결이 끊겨 있을 수 있어서, 화면에 돌아올 때 한 번 새로 불러옴
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && me) { load(); subscribe(); } });
+
+  // ---------- 화면 ----------
   function render() {
     document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.f === filter)));
     const list = $("list"); list.textContent = "";
     const shown = items.filter(it => filter === "all" || it.kind === filter);
     if (!shown.length) {
       const e = document.createElement("div"); e.className = "empty";
-      const s = document.createElement("strong");
-      s.textContent = items.length ? "이 종류는 아직 없어요" : "아직 서랍이 비어 있어요";
+      const s = document.createElement("strong"); s.textContent = items.length ? "이 종류는 아직 없어요" : "아직 서랍이 비어 있어요";
       e.append(s, document.createTextNode("위에 글자를 붙여넣거나 파일을 올리면 여기 쌓이고, 다른 폰에서도 똑같이 보여요."));
       list.append(e); return;
     }
-    for (const it of shown) list.append(card(it));
+    shown.forEach(it => list.append(card(it)));
   }
 
   function card(it) {
-    const el = document.createElement("article"); el.className = "item";
+    const el = document.createElement("article"); el.className = "card item";
     if (seen && !seen.has(it.id) && it.device !== myId) el.classList.add("fresh");
     const meta = document.createElement("div"); meta.className = "meta";
     const tag = document.createElement("span"); tag.className = "tag";
     tag.textContent = (it.kind === "text" ? "글자" : "파일") + (it.device === myId ? " · 이 폰" : " · 다른 폰");
-    const time = document.createElement("span"); time.textContent = fmtTime(it.createdAt || 0);
+    const time = document.createElement("span"); time.textContent = fmtTime(it.created_at);
     meta.append(tag, time); el.append(meta);
-
     const actions = document.createElement("div"); actions.className = "actions";
 
     if (it.kind === "text") {
-      const p = document.createElement("p"); p.className = "text"; p.textContent = it.text || "";
-      const long = (it.text || "").length > 280 || (it.text || "").split("\n").length > 6;
+      const t = it.text || "";
+      const p = document.createElement("p"); p.className = "text"; p.textContent = t;
+      const long = t.length > 280 || t.split("\n").length > 6;
       if (long && !expanded.has(it.id)) p.classList.add("clamp");
       el.append(p);
       if (long) {
@@ -203,163 +231,119 @@ button:disabled { opacity: 0.5; cursor: default; }
         el.append(m);
       }
       const c = document.createElement("button"); c.type = "button"; c.className = "primary"; c.textContent = "복사";
-      c.onclick = () => copyText(it.text || "");
+      c.onclick = () => copyText(t);
       actions.append(c);
     } else {
       const f = document.createElement("div"); f.className = "file";
-      const firstUrl = it.enc === "raw" && it.assets && it.assets[0] ? "/_blob/" + it.assets[0] : "";
-      if (firstUrl && /^image\//.test(it.mime || "")) {
-        const img = document.createElement("img"); img.className = "thumb"; img.alt = ""; img.loading = "lazy"; img.src = firstUrl; f.append(img);
-      } else {
-        const ic = document.createElement("div"); ic.className = "ficon"; ic.textContent = ext(it.name); f.append(ic);
-      }
+      const thumb = thumbs.get(it.path);
+      if (thumb) { const img = document.createElement("img"); img.className = "thumb"; img.alt = ""; img.loading = "lazy"; img.src = thumb; f.append(img); }
+      else { const ic = document.createElement("div"); ic.className = "ficon"; ic.textContent = ext(it.name) || "file"; f.append(ic); }
       const info = document.createElement("div"); info.style.minWidth = "0";
       const n = document.createElement("div"); n.className = "fname"; n.textContent = it.name || "파일";
       const s = document.createElement("div"); s.className = "fsize"; s.textContent = fmtSize(it.size || 0);
       info.append(n, s); f.append(info); el.append(f);
 
       const d = document.createElement("button"); d.type = "button"; d.className = "primary"; d.textContent = "폰에 저장";
-      d.onclick = () => saveFile(it, d);
+      d.onclick = () => openFile(it, true, d);
       actions.append(d);
-      if (firstUrl && /^(image|video)\/|pdf$/.test(it.mime || "")) {
-        const o = document.createElement("a"); o.className = "btn"; o.href = firstUrl; o.target = "_blank"; o.rel = "noopener"; o.textContent = "열어보기";
+      if (/^(image|video)\/|pdf$/.test(it.mime || "")) {
+        const o = document.createElement("button"); o.type = "button"; o.textContent = "열어보기";
+        o.onclick = () => openFile(it, false, o);
         actions.append(o);
       }
     }
 
     const del = document.createElement("button"); del.type = "button"; del.className = "danger"; del.textContent = "삭제";
     del.onclick = () => {
-      if (del.dataset.confirm) { removeItem(it, del); return; }
+      if (del.dataset.confirm) return removeItem(it, del);
       del.dataset.confirm = "1"; del.textContent = "정말 삭제?";
       setTimeout(() => { if (del.isConnected) { delete del.dataset.confirm; del.textContent = "삭제"; } }, 3000);
     };
-    actions.append(del);
-    el.append(actions);
+    actions.append(del); el.append(actions);
     return el;
   }
 
-  // ---- actions ----
+  // ---------- 동작 ----------
   async function sendText() {
     const v = $("input").value;
-    if (!v.trim()) { toast("붙여넣은 글자가 없어요"); return; }
-    if (!db) { toast("아직 연결 안 됐어요"); return; }
-    const btn = $("sendBtn"); btn.disabled = true;
-    try {
-      await db.collection("items").add({ kind: "text", text: v.slice(0, 200000), device: myId, createdAt: Date.now() });
-      $("input").value = ""; try { localStorage.removeItem("drawer.draft"); } catch (e) {}
-      toast("보냈어요");
-    } catch (e) { toast(e && e.code === "quota_exceeded" ? "서랍이 가득 찼어요. 오래된 걸 지워주세요" : "못 보냈어요. 다시 눌러주세요"); }
-    btn.disabled = false;
-  }
-
-  function b64(bytes) {
-    let s = ""; const step = 0x8000;
-    for (let i = 0; i < bytes.length; i += step) s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-    return btoa(s);
-  }
-  function unb64(str) {
-    const bin = atob(str.trim()); const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
+    if (!v.trim()) return toast("붙여넣은 글자가 없어요");
+    $("sendBtn").disabled = true;
+    const { error } = await sb.from("items").insert({ kind: "text", text: v, device: myId });
+    $("sendBtn").disabled = false;
+    if (error) return toast("못 보냈어요. 다시 눌러주세요");
+    $("input").value = ""; try { localStorage.removeItem("drawer.draft"); } catch (e) {}
+    toast("보냈어요");
   }
 
   async function uploadFiles(files) {
     if (!files.length) return;
-    if (!db || !assets) { toast("파일 올리기를 쓸 수 없는 상태예요"); return; }
     const box = $("uploading"); box.hidden = false; box.className = "notice";
     for (const file of files) {
-      if (file.size > MAX) { toast(file.name + ": 60MB까지만 돼요"); continue; }
+      if (file.size > MAX) { box.className = "notice err"; box.textContent = file.name + ": 50MB까지만 올릴 수 있어요"; return; }
       box.textContent = file.name + " 올리는 중…";
-      try {
-        const mime = file.type || "application/octet-stream";
-        let ids = [], enc;
-        if (NATIVE.has(mime) && file.size <= 20 * 1024 * 1024) {
-          const r = await assets.upload(file, { type: mime }); ids = [r.id]; enc = "raw";
-        } else {
-          enc = "b64";
-          const buf = new Uint8Array(await file.arrayBuffer());
-          const parts = Math.max(1, Math.ceil(buf.length / CHUNK));
-          for (let i = 0; i < parts; i++) {
-            box.textContent = file.name + " 올리는 중… (" + (i + 1) + "/" + parts + ")";
-            const text = b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK));
-            const r = await assets.upload(new Blob([text], { type: "text/plain" }), { type: "text/plain" });
-            ids.push(r.id);
-          }
-        }
-        await db.collection("items").add({ kind: "file", name: file.name || "파일", size: file.size, mime, enc, assets: ids, device: myId, createdAt: Date.now() });
-        toast("올렸어요");
-      } catch (e) {
-        const code = e && e.code;
-        box.className = "notice err";
-        box.textContent = file.name + ": " + (code === "too_large" ? "파일이 너무 커요" : code === "quota_or_state" || code === "quota_exceeded" ? "저장 공간이 가득 찼어요. 오래된 파일을 지워주세요" : code === "rate_limited" ? "너무 빨리 올렸어요. 잠시 후 다시 해주세요" : "올리지 못했어요. 다시 시도해 주세요");
-        return;
-      }
+      // 저장 경로는 영문/숫자만 (한글 파일명은 Supabase 경로에서 거부됨). 원래 이름은 표에 따로 저장.
+      const e = ext(file.name);
+      const path = me.id + "/" + crypto.randomUUID() + (e ? "." + e : "");
+      const mime = file.type || "application/octet-stream";
+      const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: mime, upsert: false });
+      if (up.error) { box.className = "notice err"; box.textContent = file.name + ": 올리지 못했어요 (" + up.error.message + ")"; return; }
+      const { error } = await sb.from("items").insert({ kind: "file", name: file.name || "파일", size: file.size, mime, path, device: myId });
+      if (error) { await sb.storage.from(BUCKET).remove([path]); box.className = "notice err"; box.textContent = file.name + ": 목록에 추가하지 못했어요"; return; }
     }
-    box.hidden = true;
+    box.hidden = true; toast("올렸어요");
   }
 
-  async function saveFile(it, btn) {
-    btn.disabled = true; const label = btn.textContent; btn.textContent = "받는 중…";
-    try {
-      let blob;
-      if (it.enc === "raw") {
-        const r = await fetch("/_blob/" + it.assets[0]); if (!r.ok) throw new Error("fetch"); blob = await r.blob();
-      } else {
-        const parts = [];
-        for (const id of it.assets) { const r = await fetch("/_blob/" + id); if (!r.ok) throw new Error("fetch"); parts.push(unb64(await r.text())); }
-        blob = new Blob(parts, { type: it.mime || "application/octet-stream" });
-      }
-      if (!downloads) throw { code: "unavailable" };
-      await downloads.save({ filename: it.name || "file", data: blob });
-      toast("저장했어요");
-    } catch (e) {
-      const c = e && e.code;
-      toast(c === "declined" ? "저장을 취소했어요" : c === "rejected_extension" ? "이 종류의 파일은 저장이 막혀 있어요" : "저장하지 못했어요");
-    }
-    btn.disabled = false; btn.textContent = label;
+  async function openFile(it, asDownload, btn) {
+    btn.disabled = true;
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(it.path, 600, asDownload ? { download: it.name || true } : undefined);
+    btn.disabled = false;
+    if (error) return toast("파일을 가져오지 못했어요");
+    const a = document.createElement("a"); a.href = data.signedUrl;
+    if (!asDownload) { a.target = "_blank"; a.rel = "noopener"; }
+    document.body.appendChild(a); a.click(); a.remove();
   }
 
   async function removeItem(it, btn) {
     btn.disabled = true;
-    try {
-      if (it.kind === "file" && assets) { for (const id of it.assets || []) { try { await assets.delete(id); } catch (e) {} } }
-      await db.collection("items").doc(it.id).delete();
-      toast("삭제했어요");
-    } catch (e) { btn.disabled = false; toast("삭제하지 못했어요"); }
+    if (it.kind === "file" && it.path) await sb.storage.from(BUCKET).remove([it.path]);
+    const { error } = await sb.from("items").delete().eq("id", it.id);
+    if (error) { btn.disabled = false; return toast("삭제하지 못했어요"); }
+    toast("삭제했어요");
   }
 
-  // ---- wiring ----
+  // ---------- 연결 ----------
   $("sendBtn").onclick = sendText;
   $("fileBtn").onclick = () => $("fileInput").click();
   $("fileInput").onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; uploadFiles(fs); };
   $("input").addEventListener("input", () => { try { localStorage.setItem("drawer.draft", $("input").value); } catch (e) {} });
   try { $("input").value = localStorage.getItem("drawer.draft") || ""; } catch (e) {}
   document.addEventListener("paste", (e) => {
+    if (!me) return;
     const fs = Array.from((e.clipboardData && e.clipboardData.files) || []);
     if (fs.length) { e.preventDefault(); uploadFiles(fs); }
   });
-  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
-    filter = c.dataset.f; try { localStorage.setItem("drawer.filter", filter); } catch (e) {} render();
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => { filter = c.dataset.f; try { localStorage.setItem("drawer.filter", filter); } catch (e) {} render(); });
+
+  $("login").onsubmit = async (e) => {
+    e.preventDefault();
+    $("loginBtn").disabled = true; $("loginErr").hidden = true;
+    const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    $("loginBtn").disabled = false;
+    if (error) { $("loginErr").textContent = "로그인 실패: 이메일이나 비밀번호를 확인해 주세요"; $("loginErr").hidden = false; }
+  };
+  $("logout").onclick = () => sb.auth.signOut();
+
+  sb.auth.onAuthStateChange((_ev, session) => {
+    const user = session ? session.user : null;
+    if (user && (!me || me.id !== user.id)) {
+      me = user; $("login").hidden = true; $("app").hidden = false;
+      setStatus("", "불러오는 중…"); load(); subscribe();
+    } else if (!user) {
+      me = null; items = []; seen = null; if (channel) { sb.removeChannel(channel); channel = null; }
+      $("app").hidden = true; $("login").hidden = false; setStatus("", "로그인 필요");
+    }
   });
-
-  async function start() {
-    if (!window.claude || !window.claude.use) { setStatus("off", "연결 안 됨"); showBlocked("이 페이지는 Claude 앱이나 claude.ai에서 열어야 동기화돼요."); return; }
-    const [d, a, dl] = await Promise.all([claude.use("db"), claude.use("assets"), claude.use("downloads")]);
-    db = d; assets = a; downloads = dl;
-    if (!db) { setStatus("off", "연결 안 됨"); showBlocked("로그인한 상태에서 열어야 동기화돼요."); return; }
-    if (!assets) $("fileBtn").disabled = true;
-    const timer = setTimeout(() => setStatus("off", "응답이 느려요"), 10000);
-    db.collection("items").orderBy("createdAt", "desc").limit(300).onSnapshot((snap) => {
-      clearTimeout(timer);
-      items = snap.docs.map(doc => Object.assign({ id: doc.id }, doc.data()));
-      render();
-      if (!seen) seen = new Set(items.map(i => i.id)); else items.forEach(i => setTimeout(() => seen.add(i.id), 4000));
-      setStatus("on", "동기화됨");
-    }, (err) => { clearTimeout(timer); setStatus("off", "연결 끊김 · 새로고침해 주세요"); });
-  }
-  function showBlocked(msg) { const b = $("blocked"); b.textContent = msg; b.hidden = false; $("sendBtn").disabled = true; $("fileBtn").disabled = true; }
-
-  render(); setStatus("", "연결 중…");
-  start();
 })();
 </script>
+</body>
+</html>
