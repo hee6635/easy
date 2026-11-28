@@ -54,7 +54,14 @@ anon 키는 공개돼도 괜찮은 키예요. 데이터는 로그인과 보안 �
 ## 파일 구성
 | 파일 | 내용 |
 |---|---|
-| `index.html` | 앱 전체 (화면 + 동작) |
+| `index.html` | 뼈대 |
+| `app.css` | 화면 모양 (색 · 모서리 · 곡선 변수는 맨 위) |
+| `js/app.js` | 동작 (불러오기 · 보내기 · 올리기 · 삭제) |
+| `js/motion.js` | 공통 모션 |
+| `js/icons.js` | 선 아이콘 |
+| `js/devlog.js` | 개발자 기록 (제목을 빠르게 5번 누르기) |
+| `design/demo.mp4` | 화면 · 모션 시안 영상 |
+| `CLAUDE.md` | 작업 규칙 |
 | `config.js` | Supabase 주소와 키 |
 | `supabase/setup.sql` | 테이블, 보안 규칙, 파일 저장소 설정 |
 | `.github/workflows/keepalive.yml` | 3일마다 Supabase를 깨워두는 자동 작업 |
