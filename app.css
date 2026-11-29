@@ -83,6 +83,11 @@ button:disabled { opacity: .45; cursor: default; }
 .field label { position: absolute; left: 14px; top: 17px; color: var(--sub); pointer-events: none; transform-origin: left top; transition: transform .3s var(--ease), color .3s; }
 .field :is(input, textarea):is(:focus, :not(:placeholder-shown)) + label { transform: translateY(-10px) scale(.78); }
 .field :is(input, textarea):focus + label { color: var(--accent); }
+/* 붙여넣기 칸: 사진도 받는 칸(contenteditable). 키보드 클립보드 내역의 사진이 들어올 수 있게 */
+.editor { min-height: 104px; max-height: 40vh; overflow-y: auto; padding: 24px 14px 10px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; color: var(--fg); }
+.editor img { max-width: 72px; max-height: 72px; border-radius: 10px; vertical-align: middle; }
+.editor-field.filled label, .editor-field:focus-within label { transform: translateY(-10px) scale(.78); }
+.editor-field:focus-within label { color: var(--accent); }
 
 /* 보내기 */
 .composer { display: flex; flex-direction: column; gap: 12px; }

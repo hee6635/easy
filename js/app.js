@@ -228,7 +228,13 @@
       const n = h('span', 'name'); n.textContent = it.name || '파일';
       meta.textContent = fmtSize(it.size || 0) + ' · ' + meta.textContent;
       main.append(n, meta); head.append(main); el.append(head);
-      const s = h('button', 'pill primary grow', icon('save') + '저장'); s.type = 'button';
+      const isImg = /^image\//.test(it.mime || '');
+      if (isImg && navigator.clipboard && window.ClipboardItem) {
+        const c = h('button', 'pill primary', '<span class="swap"><span class="a">' + icon('copy') + '복사</span><span class="b">' + icon('check') + '복사됨</span></span>'); c.type = 'button';
+        c.onclick = () => copyImage(it, c);
+        actions.append(c);
+      }
+      const s = h('button', isImg ? 'pill' : 'pill primary grow', icon('save') + '저장'); s.type = 'button';
       s.onclick = () => getFile(it, true, s);
       actions.append(s);
       if (/^(image|video)\/|pdf$/.test(it.mime || '')) {
@@ -362,13 +368,52 @@
   bindDev();
 
   // ---------- 동작 ----------
-  const input = $('input');
+  // 붙여넣기 칸은 contenteditable(사진도 받음). 나머지 코드는 input.value 로 글자만 다룬다
+  const editor = $('input');
+  const input = {
+    get value() { return (editor.innerText || '').replace(/\u00a0/g, ' ').replace(/\n$/, ''); },
+    set value(v) { editor.textContent = v; markFilled(); },
+    focus(o) {
+      editor.focus(o);
+      try { const r = document.createRange(); r.selectNodeContents(editor); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (_) {}
+    },
+  };
+  function markFilled() { editor.closest('.field').classList.toggle('filled', !!editor.textContent.trim()); }
   // 보낼 파일 미리보기: 클립보드 · + · 칸에 붙여넣기로 고른 파일은 칸 안에 먼저 보이고, 보내기를 눌러야 올라간다
   let pending = [];
   function syncSend() { $('sendBtn').classList.toggle('ready', !!input.value.trim() || pending.length > 0); }
-  input.addEventListener('input', () => { syncSend(); try { localStorage.setItem('drawer.draft', input.value); } catch (_) {} });
+  editor.addEventListener('input', () => { sweepImages(); markFilled(); syncSend(); try { localStorage.setItem('drawer.draft', input.value); } catch (_) {} });
+  // 칸에 붙여넣기: 사진 · 파일은 미리보기로, 글자는 서식 없이
+  editor.addEventListener('paste', (e) => {
+    const dt = e.clipboardData; if (!dt) return;
+    const fs = Array.from(dt.files || []);
+    e.preventDefault();
+    if (fs.length) { addPending(fs); return; }
+    const t = dt.getData('text/plain');
+    if (t) document.execCommand('insertText', false, t);
+  });
+  // 키보드(삼성 · Gboard)의 클립보드 내역에서 사진을 고르면 오는 길
+  editor.addEventListener('beforeinput', (e) => {
+    const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (fs.length) { e.preventDefault(); addPending(fs); }
+  });
+  editor.addEventListener('drop', (e) => {
+    const fs = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (fs.length) { e.preventDefault(); addPending(fs); }
+  });
+  // 그래도 칸 안에 그림이 끼어들면 꺼내서 미리보기로 옮긴다
+  function sweepImages() {
+    editor.querySelectorAll('img').forEach(async (img) => {
+      const src = img.getAttribute('src') || ''; img.remove();
+      try {
+        const b = await (await fetch(src)).blob();
+        if (!/^image\//.test(b.type)) throw new Error('not image');
+        addPending([new File([b], clipName(b.type), { type: b.type })]);
+      } catch (_) { toast('그 사진은 넣지 못했어요. + 로 골라 주세요', 'alert'); }
+    });
+  }
   try { input.value = localStorage.getItem('drawer.draft') || ''; } catch (_) {}
-  syncSend();
+  markFilled(); syncSend();
 
   function pendingChip(p) {
     const f = p.file;
@@ -481,7 +526,7 @@
   $('fileInput').onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; addPending(fs); };
   // 칸에 길게 눌러 붙여넣기 했을 때 사진 · 파일이 섞여 오면 미리보기로
   document.addEventListener('paste', (e) => {
-    if (!me) return;
+    if (!me || e.target === editor || editor.contains(e.target)) return;
     const fs = Array.from((e.clipboardData && e.clipboardData.files) || []);
     if (fs.length) { e.preventDefault(); addPending(fs); }
   });
@@ -583,6 +628,32 @@
     } catch (e) {
       if (win) win.close();
       toast('파일을 가져오지 못했어요', 'alert');
+    }
+    btn.disabled = false;
+  }
+
+  // 받은 사진을 클립보드로: 다른 앱에 바로 붙여넣을 수 있게. 브라우저는 PNG만 받아서 PNG로 바꿔 넣는다.
+  // ClipboardItem에 Promise를 넘겨야 누른 순간의 허락이 유지된다(받아 오는 동안 기다려도 됨)
+  async function toPng(blob) {
+    if (blob.type === 'image/png') return blob;
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    return await new Promise((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('png'))), 'image/png'));
+  }
+  async function copyImage(it, btn) {
+    btn.disabled = true;
+    const png = (async () => {
+      const parts = [];
+      for (const p of partPaths(it)) { const { data, error } = await sb.storage.from(BUCKET).download(p); if (error) throw error; parts.push(data); }
+      return toPng(new Blob(parts, { type: it.mime || 'image/png' }));
+    })();
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      btn.classList.add('done'); M.pop(btn);
+      clearTimeout(btn._t); btn._t = setTimeout(() => btn.classList.remove('done'), 1500);
+    } catch (e) {
+      toast(/heic|heif/i.test(it.mime || '') ? '이 사진 형식은 복사가 안 돼요. 저장을 써주세요' : '사진을 복사하지 못했어요', 'alert');
     }
     btn.disabled = false;
   }
