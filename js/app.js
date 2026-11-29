@@ -363,10 +363,59 @@
 
   // ---------- 동작 ----------
   const input = $('input');
-  function syncSend() { $('sendBtn').classList.toggle('ready', !!input.value.trim()); }
+  // 보낼 파일 미리보기: 클립보드 · + · 칸에 붙여넣기로 고른 파일은 칸 안에 먼저 보이고, 보내기를 눌러야 올라간다
+  let pending = [];
+  function syncSend() { $('sendBtn').classList.toggle('ready', !!input.value.trim() || pending.length > 0); }
   input.addEventListener('input', () => { syncSend(); try { localStorage.setItem('drawer.draft', input.value); } catch (_) {} });
   try { input.value = localStorage.getItem('drawer.draft') || ''; } catch (_) {}
   syncSend();
+
+  function pendingChip(p) {
+    const f = p.file;
+    const isImg = /^image\//.test(f.type);
+    const el = h('div', isImg ? 'chip chip-img' : 'chip');
+    const x = h('button', 'chip-x', icon('x')); x.type = 'button'; x.setAttribute('aria-label', (f.name || '파일') + ' 빼기');
+    x.onclick = () => removePending(p);
+    const fallback = () => {
+      el.className = 'chip'; el.textContent = '';
+      el.insertAdjacentHTML('beforeend', '<span class="tile blue">' + icon(isImg ? 'image' : /^video\//.test(f.type) ? 'video' : 'file') + '</span>');
+      const info = h('span', 'chip-info');
+      const n = h('span', 'chip-name'); n.textContent = f.name || '파일';
+      const z = h('span', 'chip-size'); z.textContent = fmtSize(f.size);
+      info.append(n, z); el.append(info, x);
+    };
+    if (isImg) {
+      p.url = URL.createObjectURL(f);
+      const img = h('img'); img.alt = f.name || ''; img.src = p.url; img.onerror = fallback;
+      el.append(img, x);
+    } else fallback();
+    return el;
+  }
+  function showPending() {
+    const card = $('pending').closest('.card');
+    M.morphHeight(card, () => { $('pending').hidden = !pending.length && !$('pending').children.length; M.reconcile($('pending'), pending.map((p) => p.el), { always: true }); });
+    if (!pending.length) setTimeout(() => { if (!pending.length) $('pending').hidden = true; }, 300);
+    syncSend();
+  }
+  function addPending(files) {
+    let added = 0;
+    for (const f of files) {
+      if (f.size > MAX) { toast((f.name || '파일') + ' · 200MB까지만 돼요', 'alert'); continue; }
+      const p = { file: f }; p.el = pendingChip(p); pending.push(p); added++;
+    }
+    if (added) { showPending(); M.pop($('sendBtn')); }
+  }
+  function removePending(p) {
+    pending = pending.filter((q) => q !== p);
+    if (p.url) setTimeout(() => URL.revokeObjectURL(p.url), 400);
+    showPending();
+  }
+  function takePending() {
+    const files = pending.map((p) => p.file);
+    pending.forEach((p) => { if (p.url) setTimeout(() => URL.revokeObjectURL(p.url), 400); });
+    pending = []; showPending();
+    return files;
+  }
 
   // 글자 하나를 서랍에 넣음. 성공하면 true
   async function sendValue(v) {
@@ -380,19 +429,24 @@
   $('sendBtn').onclick = async () => {
     const btn = $('sendBtn');
     const v = input.value;
-    if (!v.trim()) { M.anim(btn, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 260 }); return; }
+    if (!v.trim() && !pending.length) { M.anim(btn, [{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 260 }); return; }
     btn.disabled = true;
-    const ok = await sendValue(v);
-    btn.disabled = false;
-    if (!ok) { toast('못 보냈어요. 다시 눌러주세요', 'alert'); return; }
+    if (v.trim()) {
+      const ok = await sendValue(v);
+      if (!ok) { btn.disabled = false; toast('못 보냈어요. 다시 눌러주세요', 'alert'); return; }
+      input.value = ''; try { localStorage.removeItem('drawer.draft'); } catch (_) {}
+    }
     M.pop(btn);
-    input.value = ''; syncSend(); try { localStorage.removeItem('drawer.draft'); } catch (_) {}
+    const files = pending.length ? takePending() : [];
+    syncSend(); btn.disabled = false;
+    if (files.length) await uploadFiles(files);
   };
 
-  // 클립보드에서 넣기: 사진이면 바로 올리고, 글자면 칸에 넣는다 (보내기는 직접)
+  // 클립보드에서 넣기: 사진은 칸 안 미리보기로, 글자는 칸에 (보내기는 직접)
   function putText(t) {
-    input.value = t; syncSend(); input.focus({ preventScroll: true });
-    try { localStorage.setItem('drawer.draft', t); } catch (_) {}
+    input.value = input.value.trim() ? input.value + '\n' + t : t;
+    syncSend(); input.focus({ preventScroll: true });
+    try { localStorage.setItem('drawer.draft', input.value); } catch (_) {}
     M.pop($('sendBtn'));
   }
   function clipName(type) {
@@ -411,7 +465,7 @@
           if (img) { const b = await it.getType(img); files.push(new File([b], clipName(img), { type: img })); continue; }
           if (it.types.includes('text/plain')) text += await (await it.getType('text/plain')).text();
         }
-        if (files.length) { await uploadFiles(files); return; }
+        if (files.length) { addPending(files); return; }
         if (text.trim()) { putText(text); return; }
       } else {
         const t = await cb.readText();
@@ -424,11 +478,12 @@
   };
 
   $('fileBtn').onclick = () => $('fileInput').click();
-  $('fileInput').onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; uploadFiles(fs); };
+  $('fileInput').onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; addPending(fs); };
+  // 칸에 길게 눌러 붙여넣기 했을 때 사진 · 파일이 섞여 오면 미리보기로
   document.addEventListener('paste', (e) => {
     if (!me) return;
     const fs = Array.from((e.clipboardData && e.clipboardData.files) || []);
-    if (fs.length) { e.preventDefault(); uploadFiles(fs); }
+    if (fs.length) { e.preventDefault(); addPending(fs); }
   });
 
   // 새 파일이 들어갈 자리가 없으면 가장 오래된 파일부터 지움
