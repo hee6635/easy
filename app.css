@@ -87,6 +87,7 @@ button:disabled { opacity: .45; cursor: default; }
 /* 보내기 */
 .composer { display: flex; flex-direction: column; gap: 12px; }
 .composer-bar { display: flex; justify-content: space-between; align-items: center; }
+.bar-left { display: flex; gap: 10px; }
 .send .fill { position: absolute; inset: 0; background: var(--accent); transform: scaleY(0); transform-origin: bottom; transition: transform .38s var(--ease); }
 .send.ready .fill { transform: scaleY(1); }
 .send .ic { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .25s; }

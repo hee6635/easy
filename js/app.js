@@ -389,6 +389,40 @@
     input.value = ''; syncSend(); try { localStorage.removeItem('drawer.draft'); } catch (_) {}
   };
 
+  // 클립보드에서 넣기: 사진이면 바로 올리고, 글자면 칸에 넣는다 (보내기는 직접)
+  function putText(t) {
+    input.value = t; syncSend(); input.focus({ preventScroll: true });
+    try { localStorage.setItem('drawer.draft', t); } catch (_) {}
+    M.pop($('sendBtn'));
+  }
+  function clipName(type) {
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const ext = (type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '');
+    return '클립보드 ' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.' + ext;
+  }
+  $('clipBtn').onclick = async () => {
+    const cb = navigator.clipboard;
+    if (!cb) { toast('이 브라우저는 클립보드를 못 읽어요', 'alert'); return; }
+    try {
+      if (cb.read) {
+        const files = []; let text = '';
+        for (const it of await cb.read()) {
+          const img = it.types.find((t) => t.startsWith('image/'));
+          if (img) { const b = await it.getType(img); files.push(new File([b], clipName(img), { type: img })); continue; }
+          if (it.types.includes('text/plain')) text += await (await it.getType('text/plain')).text();
+        }
+        if (files.length) { await uploadFiles(files); return; }
+        if (text.trim()) { putText(text); return; }
+      } else {
+        const t = await cb.readText();
+        if (t && t.trim()) { putText(t); return; }
+      }
+      toast('클립보드가 비어 있어요', 'alert');
+    } catch (e) {
+      toast(e && e.name === 'NotAllowedError' ? '클립보드 보기를 허용해 주세요' : '클립보드를 읽지 못했어요', 'alert');
+    }
+  };
+
   $('fileBtn').onclick = () => $('fileInput').click();
   $('fileInput').onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; uploadFiles(fs); };
   document.addEventListener('paste', (e) => {

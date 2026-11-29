@@ -48,7 +48,10 @@
       <div class="field"><textarea id="input" placeholder=" "></textarea><label for="input">붙여넣기</label></div>
       <div class="uploads" id="uploads"></div>
       <div class="composer-bar">
-        <button class="circle outline" id="fileBtn" type="button" aria-label="파일 올리기" data-icon="plus"></button>
+        <div class="bar-left">
+          <button class="circle outline" id="fileBtn" type="button" aria-label="파일 올리기" data-icon="plus"></button>
+          <button class="circle outline" id="clipBtn" type="button" aria-label="클립보드에서 넣기" data-icon="clip"></button>
+        </div>
         <button class="circle send" id="sendBtn" type="button" aria-label="보내기"><span class="fill"></span><span class="ic off" data-icon="up"></span><span class="ic on" data-icon="up"></span></button>
       </div>
       <input id="fileInput" type="file" multiple hidden>
