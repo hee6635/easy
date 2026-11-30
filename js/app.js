@@ -853,6 +853,29 @@
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  // ---------- 자동 복사 앱 (안드로이드 APK · 윈도우 EXE) ----------
+  // 앱이 뒤에서 대기하다 받은 걸 바로 클립보드에 넣는다. 연결은 phonedrawer://join?d=… 로 넘긴다
+  // (dev: 이 기기의 웹앱이 보낸 건 같은 기기 앱이 다시 복사하지 않게)
+  $('appsRow').onclick = () => {
+    const card = $('appsRow').closest('.card'), box = $('appsBox');
+    const ua = navigator.userAgent;
+    $('getApk').hidden = /Windows/.test(ua) && !/Android/.test(ua);
+    $('getExe').hidden = /Android|iPhone|iPad/.test(ua);
+    M.morphHeight(card, () => { box.hidden = !box.hidden; $('appsRow').classList.toggle('open', !box.hidden); });
+  };
+  $('linkApp').onclick = () => {
+    const c = getCfg(); if (!c || !ls.get('drawer.code')) { toast('먼저 서랍에 연결해 주세요', 'alert'); return; }
+    const link = 'phonedrawer://join?d=' + b64e(JSON.stringify({ u: c.u, k: c.k, c: ls.get('drawer.code'), dev: myId }));
+    let left = false;
+    const onHide = () => { if (document.hidden) left = true; };
+    document.addEventListener('visibilitychange', onHide);
+    location.href = link;
+    setTimeout(() => {
+      document.removeEventListener('visibilitychange', onHide);
+      if (!left) toast('앱이 안 열리면 먼저 앱을 받아 설치해 주세요', 'alert');
+    }, 1800);
+  };
+
   // ---------- 시작 ----------
   (function boot() {
     const m = /#join=([\w-]+)/.exec(location.hash);

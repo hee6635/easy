@@ -166,6 +166,7 @@ button:disabled { opacity: .45; cursor: default; }
 .chev { color: var(--sub); display: grid; transition: transform .34s var(--ease); }
 .open .chev { transform: rotate(180deg); }
 .new-form { padding: 4px 8px 10px; }
+a.pill { text-decoration: none; }
 .row .row-value + .chev { margin-left: -4px; }
 .row-value.muted { color: var(--sub); font-weight: 500; }
 #acctValue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
