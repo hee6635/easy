@@ -23,6 +23,9 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // 크레마는 ARM 32비트. 앱 크기를 줄이려고 ARM만 넣는다
+    defaultConfig { ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") } }
+
     val ks = rootProject.file("release.keystore")
     val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
     signingConfigs {
@@ -59,4 +62,6 @@ android {
 dependencies {
     // 안드로이드 4.4에서도 도는 마지막 OkHttp
     implementation("com.squareup.okhttp3:okhttp:3.12.13")
+    // 요즘 보안 연결(TLS 1.3 · 새 암호 방식). 안드로이드 4.4 기본 부품으로는 Supabase 접속이 막힌다
+    implementation("org.conscrypt:conscrypt-android:2.5.2")
 }
