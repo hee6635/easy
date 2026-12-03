@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private lateinit var api: Api
     private var items: List<Api.Item> = emptyList()
     private var page = 0
-    private val perPage = 5
+    private val perPage = 4
     private var status = ""
     private var busy = false
 
@@ -210,13 +210,8 @@ class MainActivity : Activity() {
         val root = screen()
         header(root, button("새로고침") { refresh(reconnect = false) })
 
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(list, lp(h = 0, weight = 1f, top = 8))
-        val shown = items.drop(page * perPage).take(perPage)
-        if (shown.isEmpty()) list.addView(text(if (status.startsWith("불러")) "" else "서랍이 비어 있어요", 20f), lp(top = 24))
-        for (it in shown) list.addView(card(it), lp(top = 10))
-
-        // 아래: 쪽 넘기기 · 글 쓰기 · 설정
+        // 크레마는 "남는 공간 나눠 주기(weight)"를 제대로 못 해서 목록이 0 높이가 됐다.
+        // 그래서 위에서부터 차례로 쌓는다: 쪽 넘기기 → 글 보내기 · 연결 끊기 → 목록(한 쪽 4개)
         val pages = ((items.size + perPage - 1) / perPage).coerceAtLeast(1)
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(button("◀ 이전") { if (page > 0) { page--; showList() } }, lp(0, WRAP_CONTENT, 1f))
@@ -228,7 +223,14 @@ class MainActivity : Activity() {
         bar2.addView(View(this), lp(dp(10)))
         bar2.addView(button("연결 끊기") { confirmLeave() }, lp(0, WRAP_CONTENT, 1f))
         root.addView(bar2, lp(top = 10))
+
+        val shown = items.drop(page * perPage).take(perPage)
+        if (shown.isEmpty()) root.addView(text(if (status.startsWith("불러")) "" else "서랍이 비어 있어요", 20f), lp(top = 24))
+        for (it in shown) root.addView(card(it), lp(top = 10))
     }
+
+    /** 위 머리 · 아래 버튼 줄을 뺀 나머지 높이(px). weight 대신 직접 계산한다 */
+    private fun bodyHeight(reserveDp: Int) = (resources.displayMetrics.heightPixels - dp(reserveDp)).coerceAtLeast(dp(200))
 
     private fun card(it: Api.Item): View {
         val c = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = box(); setPadding(dp(14), dp(10), dp(14), dp(10)) }
@@ -311,7 +313,7 @@ class MainActivity : Activity() {
         header(root, button("목록") { showList() })
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         scroll.addView(text(it.text, 24f).apply { setTextIsSelectable(true); setPadding(0, dp(8), 0, dp(8)) })
-        root.addView(scroll, lp(h = 0, weight = 1f, top = 8))
+        root.addView(scroll, lp(h = bodyHeight(230), top = 8))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bar.addView(button("◀ 앞쪽") { scroll.scrollTo(0, (scroll.scrollY - scroll.height + dp(40)).coerceAtLeast(0)) }, lp(0, WRAP_CONTENT, 1f))
         bar.addView(View(this), lp(dp(8)))
