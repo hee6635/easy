@@ -1,0 +1,53 @@
+# 크레마 앱 화면 점검: 안드로이드 4.4 가상 기기에 깔고 데모 목록을 띄운 뒤
+# 화면 사진(base64)과 화면 구성(uiautomator XML)을 작업 기록에 남긴다.
+name: 크레마 화면 점검
+
+on:
+  push:
+    paths:
+      - "apps/android/crema/**"
+      - ".github/workflows/crema-check.yml"
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: 크레마 APK 만들기
+        working-directory: apps/android
+        run: gradle --no-daemon :crema:assembleDebug
+      - name: KVM 켜기
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 안드로이드 4.4에서 화면 찍기
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 19
+          arch: x86
+          target: default
+          force-avd-creation: true
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 758x1024
+          script: |
+            adb install -r apps/android/crema/build/outputs/apk/debug/crema-debug.apk
+            adb shell am start -n io.github.hee6635.drawer.crema/.MainActivity --ez demo true
+            sleep 15
+            adb shell screencap -p /sdcard/list.png
+            adb pull /sdcard/list.png list.png
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb pull /sdcard/ui.xml ui.xml
+            echo "UIXML_BEGIN"; cat ui.xml; echo; echo "UIXML_END"
+            echo "PNG_BEGIN"; base64 -w0 list.png; echo; echo "PNG_END"
+            adb shell wm size
+            adb logcat -d -s AndroidRuntime:E | tail -40

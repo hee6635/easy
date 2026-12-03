@@ -63,12 +63,26 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT in 23..28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 1)
         }
+        // 시험용: 가상 기기에서 서버 없이 목록 화면을 그려 본다 (am start --ez demo true)
+        if (intent.getBooleanExtra("demo", false)) {
+            demo = true
+            items = (1..9).map { n ->
+                val o = org.json.JSONObject().put("id", "d$n").put("created_at", "2026-12-03T12:0$n:00Z").put("device", "phone")
+                if (n % 3 == 0) Api.Item(o.put("kind", "file").put("name", "책$n.epub").put("size", 1234567).put("mime", "application/epub+zip").put("path", "x/$n"))
+                else Api.Item(o.put("kind", "text").put("text", "시험 글 $n 번째예요. 조금 긴 글이 어떻게 보이는지 확인하려고 이렇게 길게 씁니다."))
+            }
+            status = "데모"
+            showList()
+            return
+        }
         if (api.connected) showList() else showConnect()
     }
 
+    private var demo = false
+
     override fun onResume() {
         super.onResume()
-        if (api.connected) refresh(reconnect = true)
+        if (api.connected && !demo) refresh(reconnect = true)
     }
 
     // ---------- 그리기 도구 ----------
