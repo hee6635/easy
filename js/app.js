@@ -698,7 +698,28 @@
     const row = h('div', 'actions');
     const cp = h('button', 'pill primary grow', '<span class="swap"><span class="a">' + icon('link') + '링크 복사</span><span class="b">' + icon('check') + '복사됨</span></span>'); cp.type = 'button';
     const x = h('button', 'circle', icon('x')); x.type = 'button'; x.setAttribute('aria-label', '닫기');
-    row.append(cp, x); sheet.append(title, qr, row);
+    // 카메라 · 긴 링크가 불편한 기기(크레마 등): 10분짜리 6자리 번호
+    const pinBtn = h('button', 'pill', '6자리 번호로 연결'); pinBtn.type = 'button';
+    const pinBox = h('div', 'pin-box'); pinBox.hidden = true;
+    pinBtn.onclick = async () => {
+      pinBtn.disabled = true;
+      const r = await sb.rpc('make_pin');
+      pinBtn.disabled = false;
+      if (r.error || !r.data || !r.data.pin) { toast('번호를 만들지 못했어요. setup.sql을 다시 실행해 주세요', 'alert'); return; }
+      const pin = r.data.pin, until = Date.now() + (r.data.expires_in || 600) * 1000;
+      const digits = h('div', 'pin-digits'); digits.textContent = pin.slice(0, 3) + ' ' + pin.slice(3);
+      const left = h('div', 'pin-left');
+      pinBox.textContent = ''; pinBox.append(digits, left);
+      const tick = () => {
+        const s = Math.max(0, Math.round((until - Date.now()) / 1000));
+        left.textContent = s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' 동안 쓸 수 있어요' : '시간이 지났어요. 다시 눌러 주세요';
+        if (s && pinBox.isConnected) setTimeout(tick, 1000);
+      };
+      tick();
+      M.morphHeight(sheet, () => { qr.hidden = true; pinBox.hidden = false; pinBtn.textContent = '새 번호 받기'; });
+      M.pop(digits);
+    };
+    row.append(cp, x); sheet.append(title, qr, pinBox, pinBtn, row);
     document.body.append(back, sheet);
     M.anim(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 380 });
     M.anim(back, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });

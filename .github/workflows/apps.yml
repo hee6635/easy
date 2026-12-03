@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - "apps/**"
+      - "config.js"
       - ".github/workflows/apps.yml"
   workflow_dispatch:
 
@@ -43,11 +44,15 @@ jobs:
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleRelease
-      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk phone-drawer.apk
+      - run: |
+          cp apps/android/app/build/outputs/apk/release/app-release.apk phone-drawer.apk
+          cp apps/android/crema/build/outputs/apk/release/crema-release.apk phone-drawer-crema.apk
       - uses: actions/upload-artifact@v4
         with:
           name: phone-drawer-apk
-          path: phone-drawer.apk
+          path: |
+            phone-drawer.apk
+            phone-drawer-crema.apk
 
   windows:
     runs-on: ubuntu-latest
@@ -83,6 +88,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apps --yes --cleanup-tag -R "${{ github.repository }}" || true
-          gh release create apps phone-drawer.apk phone-drawer.exe -R "${{ github.repository }}" \
+          gh release create apps phone-drawer.apk phone-drawer-crema.apk phone-drawer.exe -R "${{ github.repository }}" \
             --target "${{ github.sha }}" --latest --title "폰 서랍 앱" \
-            --notes "안드로이드: phone-drawer.apk / 윈도우: phone-drawer.exe. 설치 후 웹앱의 '자동 복사 앱 → 이 기기 앱에 연결'을 누르세요."
+            --notes "안드로이드: phone-drawer.apk / 크레마(안드로이드 4.4): phone-drawer-crema.apk / 윈도우: phone-drawer.exe. 설치 후 웹앱의 '자동 복사 앱 → 이 기기 앱에 연결'을 누르세요."

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "PhoneDrawer"
-include(":app")
+include(":app", ":crema")

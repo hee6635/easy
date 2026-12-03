@@ -101,6 +101,63 @@ grant select on public.members to authenticated;
 revoke all on public.drawers from anon, authenticated;
 revoke all on public.items, public.members from anon;
 
+/* 3-2) 6자리 연결 번호: 카메라 · 긴 링크가 불편한 기기(크레마 등)용. 10분만, 한 번만 쓸 수 있다 */
+create table if not exists public.pins (
+  pin        text primary key,
+  drawer_id  uuid not null references public.drawers on delete cascade,
+  expires_at timestamptz not null
+);
+create table if not exists public.pin_tries (
+  user_id uuid not null,
+  at      timestamptz not null default now()
+);
+alter table public.pins enable row level security;      /* 정책 없음 = 함수로만 */
+alter table public.pin_tries enable row level security;
+revoke all on public.pins, public.pin_tries from anon, authenticated;
+
+create or replace function public.make_pin() returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare d uuid; p text; i int := 0;
+begin
+  select drawer_id into d from members where user_id = auth.uid() order by joined_at desc limit 1;
+  if d is null then raise exception 'no drawer'; end if;
+  delete from pins where expires_at < now() or drawer_id = d;
+  loop
+    p := lpad(((('x' || encode(gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
+    exit when not exists (select 1 from pins where pins.pin = p);
+    i := i + 1;
+    if i > 20 then raise exception 'busy'; end if;
+  end loop;
+  insert into pins (pin, drawer_id, expires_at) values (p, d, now() + interval '10 minutes');
+  return json_build_object('pin', p, 'expires_in', 600);
+end $$;
+
+/* 틀린 번호는 오류 대신 결과로 돌려준다(오류를 내면 시도 기록까지 취소돼서). 10분에 10번까지 */
+create or replace function public.join_by_pin(pin text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare d uuid; c text; n int;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  delete from pin_tries where at < now() - interval '10 minutes';
+  select count(*) into n from pin_tries where user_id = auth.uid();
+  if n >= 10 then return json_build_object('error', 'too many tries'); end if;
+  select p.drawer_id into d from pins p where p.pin = trim(join_by_pin.pin) and p.expires_at > now();
+  if d is null then
+    insert into pin_tries (user_id) values (auth.uid());
+    return json_build_object('error', 'bad pin');
+  end if;
+  delete from pins where pins.pin = trim(join_by_pin.pin);
+  select drawers.code into c from drawers where id = d;
+  delete from members where user_id = auth.uid() and drawer_id <> d;
+  insert into members (drawer_id, user_id) values (d, auth.uid()) on conflict do nothing;
+  return json_build_object('drawer', d, 'code', c);
+end $$;
+
+revoke all on function public.make_pin() from public, anon;
+revoke all on function public.join_by_pin(text) from public, anon;
+grant execute on function public.make_pin() to authenticated;
+grant execute on function public.join_by_pin(text) to authenticated;
+
 /* 4) 실시간 동기화 켜기 */
 do $$ begin
   alter publication supabase_realtime add table public.items;
