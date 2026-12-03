@@ -235,7 +235,7 @@ class MainActivity : Activity() {
         root.addView(bar, lp(top = 10))
         val bar2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bar2.addView(button("글 보내기") { showWrite() }, lp(0, WRAP_CONTENT, 1f))
-        bar2.addView(View(this), lp(dp(10)))
+        bar2.addView(View(this), lp(dp(10), 1))
         bar2.addView(button("연결 끊기") { confirmLeave() }, lp(0, WRAP_CONTENT, 1f))
         root.addView(bar2, lp(top = 10))
 
@@ -259,7 +259,7 @@ class MainActivity : Activity() {
         if (it.kind == "text") {
             c.addView(text(it.text, 19f).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(top = 4))
             row.addView(button("크게 보기") { showRead(it) }, lp(0, WRAP_CONTENT, 1f))
-            row.addView(View(this), lp(dp(8)))
+            row.addView(View(this), lp(dp(8), 1))
             row.addView(button("복사") { copy(it.text) }, lp(0, WRAP_CONTENT, 1f))
         } else {
             c.addView(text(it.name, 19f, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, lp(top = 4))
@@ -335,9 +335,9 @@ class MainActivity : Activity() {
         root.addView(scroll, lp(h = bodyHeight(230), top = 8))
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bar.addView(button("◀ 앞쪽") { scroll.scrollTo(0, (scroll.scrollY - scroll.height + dp(40)).coerceAtLeast(0)) }, lp(0, WRAP_CONTENT, 1f))
-        bar.addView(View(this), lp(dp(8)))
+        bar.addView(View(this), lp(dp(8), 1))
         bar.addView(button("복사") { copy(it.text) }, lp(0, WRAP_CONTENT, 1f))
-        bar.addView(View(this), lp(dp(8)))
+        bar.addView(View(this), lp(dp(8), 1))
         bar.addView(button("뒤쪽 ▶") { scroll.scrollTo(0, scroll.scrollY + scroll.height - dp(40)) }, lp(0, WRAP_CONTENT, 1f))
         root.addView(bar, lp(top = 10))
     }
