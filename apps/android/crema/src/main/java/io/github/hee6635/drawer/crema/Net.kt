@@ -33,8 +33,9 @@ object Net {
         val c = OkHttpClient.Builder()
             .sslSocketFactory(Tls12(ssl.socketFactory), tm)
             .connectionSpecs(listOf(spec, ConnectionSpec.COMPATIBLE_TLS))
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .build()
         client = c
         return c

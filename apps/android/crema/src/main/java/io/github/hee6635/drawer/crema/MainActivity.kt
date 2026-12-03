@@ -133,13 +133,16 @@ class MainActivity : Activity() {
     private fun why(e: Exception?): String = when {
         e is Api.Fail -> e.message ?: "실패했어요"
         e is javax.net.ssl.SSLException -> "보안 연결을 만들지 못했어요"
-        e is java.io.IOException -> "인터넷 연결을 확인해 주세요"
+        e is java.net.SocketTimeoutException -> "서버가 응답하지 않아요 (시간 초과)"
+        e is java.net.UnknownHostException -> "인터넷 연결을 확인해 주세요"
+        e is java.io.IOException -> "연결하지 못했어요"
         else -> "실패했어요"
     }
 
     // ---------- 연결 (6자리 번호) ----------
 
-    private fun showConnect() {
+    /** msg: 지난 시도의 결과(실패 이유). 다시 그려도 남아 있게 인자로 받는다 */
+    private fun showConnect(msg: String = "", detail: String = "", pinText: String = "") {
         status = ""
         val root = screen()
         header(root)
@@ -152,21 +155,38 @@ class MainActivity : Activity() {
             background = box(); setPadding(dp(10), dp(14), dp(10), dp(14))
             imeOptions = EditorInfo.IME_ACTION_DONE
             filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            setText(pinText)
         }
         root.addView(field, lp(top = 20))
-        val go = button("연결", filled = true) {
+        val note = text(msg, 18f, bold = true)
+        val more = text(detail, 13f, color = gray)
+        lateinit var go: Button
+        go = button("연결", filled = true) {
             val pin = field.text.toString().trim()
-            if (pin.length != 6) { say("6자리 번호를 넣어 주세요"); return@button }
+            if (pin.length != 6) { note.text = "6자리 번호를 넣어 주세요"; return@button }
             hideKeyboard(field)
-            status = "연결 중…"
+            // 누르는 즉시 보이게 (전자잉크라 바뀐 게 보여야 기다린다)
+            go.isEnabled = false; go.text = "연결 중…"
+            note.text = "연결 중… 30초쯤 걸릴 수 있어요"; more.text = ""
             bg({ api.joinByPin(pin) }) { e ->
-                if (e == null) { status = ""; say("서랍에 연결했어요"); showList(); refresh(reconnect = false) }
-                else { status = why(e); showConnect() }
+                if (e == null) { say("서랍에 연결했어요"); showList(); refresh(reconnect = false) }
+                else showConnect(why(e), detailOf(e), pin)
             }
         }
         root.addView(go, lp(top = 16))
-        if (status.isNotEmpty()) root.addView(text(status, 17f, bold = true), lp(top = 12))
-        field.requestFocus()
+        root.addView(note, lp(top = 12))
+        root.addView(more, lp(top = 4))
+        if (pinText.isEmpty()) field.requestFocus()
+    }
+
+    /** 원인 한 줄 (찍어서 보내 주면 바로 알 수 있게) */
+    private fun detailOf(e: Exception?): String {
+        if (e == null) return ""
+        var t: Throwable = e
+        while (t.cause != null && t.cause !== t) t = t.cause!!
+        val top = e.javaClass.simpleName + ": " + (e.message ?: "")
+        val root = if (t !== e) " ← " + t.javaClass.simpleName + ": " + (t.message ?: "") else ""
+        return (top + root).take(220) + " · Android " + Build.VERSION.RELEASE
     }
 
     private fun letterSpacing(t: TextView) { if (Build.VERSION.SDK_INT >= 21) t.letterSpacing = 0.2f }
@@ -180,7 +200,7 @@ class MainActivity : Activity() {
             if (reconnect) api.reconnect()
             items = api.latest()
         }) { e ->
-            status = if (e == null) "새로고침 " + SimpleDateFormat("a h:mm", Locale.KOREA).format(Date()) else why(e)
+            status = if (e == null) "새로고침 " + SimpleDateFormat("a h:mm", Locale.KOREA).format(Date()) else why(e) + "\n" + detailOf(e)
             if (page * perPage >= items.size) page = 0
             showList()
         }
