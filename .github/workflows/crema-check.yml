@@ -43,10 +43,10 @@ jobs:
             adb install -r apps/android/crema/build/outputs/apk/debug/crema-debug.apk
             adb shell am start -n io.github.hee6635.drawer.crema/.MainActivity --ez demo true
             sleep 15
-            adb shell screencap -p /sdcard/list.png
-            adb pull /sdcard/list.png list.png
-            adb shell uiautomator dump /sdcard/ui.xml
-            adb pull /sdcard/ui.xml ui.xml
+            adb shell screencap -p /data/local/tmp/list.png
+            adb pull /data/local/tmp/list.png list.png
+            adb shell uiautomator dump /data/local/tmp/ui.xml
+            adb pull /data/local/tmp/ui.xml ui.xml
             echo "UIXML_BEGIN"; cat ui.xml; echo; echo "UIXML_END"
             echo "PNG_BEGIN"; base64 -w0 list.png; echo; echo "PNG_END"
             adb shell wm size
