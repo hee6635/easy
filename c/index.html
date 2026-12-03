@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>폰 서랍 크레마</title>
-<!-- 크레마(안드로이드 4.4 · 전자잉크) 브라우저에서 짧은 주소로 앱을 받는 쪽. 스크립트 없이 흑백으로만 -->
+<!-- 크레마(안드로이드 4.4 · 전자잉크) 브라우저에서 짧은 주소로 앱을 받는 쪽. 흑백 · 옛 브라우저용 쉬운 문법만 -->
 <style>
   body { margin: 0; padding: 24px 20px; background: #fff; color: #000; font-family: sans-serif; font-size: 20px; line-height: 1.5; }
   h1 { font-size: 30px; margin: 0 0 16px; }
@@ -16,7 +16,12 @@
 </head>
 <body>
 <h1>폰 서랍 · 크레마용</h1>
-<a class="btn" href="https://github.com/hee6635/easy/releases/download/apps/phone-drawer-crema.apk">앱 받기</a>
+<a class="btn" id="dl" href="https://github.com/hee6635/easy/releases/download/apps/phone-drawer-crema.apk">앱 받기</a>
+<script>
+  // 예전에 받은 파일을 다시 주지 않게 매번 다른 값을 붙인다 (옛 브라우저용 쉬운 문법)
+  var a = document.getElementById('dl');
+  a.onclick = function () { a.href = a.href.split('?')[0] + '?t=' + new Date().getTime(); };
+</script>
 <ol>
   <li>받은 파일을 눌러 설치하세요. "알 수 없는 출처"를 물으면 허용하세요.</li>
   <li>폰 웹앱에서 <b>다른 폰 연결 → 6자리 번호로 연결</b>을 누르세요.</li>

@@ -113,7 +113,8 @@ class MainActivity : Activity() {
         head.addView(text("폰 서랍", 26f, bold = true), lp(0, WRAP_CONTENT, 1f))
         if (right != null) head.addView(right)
         root.addView(head)
-        if (status.isNotEmpty()) root.addView(text(status, 15f, color = gray), lp(top = 4))
+        // 새 앱이 깔렸는지 바로 알 수 있게 버전을 같이 보여준다
+        root.addView(text((if (status.isNotEmpty()) status + "  ·  " else "") + "v" + BuildConfig.VERSION_NAME, 15f, color = gray), lp(top = 4))
         root.addView(View(this).apply { setBackgroundColor(ink) }, lp(h = dp(2), top = 10))
     }
 
@@ -226,7 +227,11 @@ class MainActivity : Activity() {
 
         val shown = items.drop(page * perPage).take(perPage)
         if (shown.isEmpty()) root.addView(text(if (status.startsWith("불러")) "" else "서랍이 비어 있어요", 20f), lp(top = 24))
-        for (it in shown) root.addView(card(it), lp(top = 10))
+        for (it in shown) {
+            // 칸 하나를 만들다 실패해도 빈칸 대신 이유를 글자로 보여준다
+            val v = try { card(it) } catch (e: Exception) { text("이 항목을 보여주지 못했어요\n" + detailOf(e), 15f) }
+            root.addView(v, lp(top = 10))
+        }
     }
 
     /** 위 머리 · 아래 버튼 줄을 뺀 나머지 높이(px). weight 대신 직접 계산한다 */
